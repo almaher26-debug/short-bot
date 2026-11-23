@@ -82,8 +82,13 @@
     - 🟢 صاعد: ناسداك سحب قاع اليوم السابق وقفل فوقه، وسباكس ما سحب قاعه
     - التنبيه: $SPX | $NDX ← الاتجاه ← تمركز القاما للمؤشرين | ENABLE_SMT = False يطفيه
 
+(16) سكنر القاما - تمركز الصانع (منقول من gamma_scanner.py)
+    - تقرير كل يوم سوق 8:30 الصبح نيويورك + تقرير أول ما يشتغل البوت (مرة باليوم)
+    - لكل سهم: صورة شارت السترايكات + صافي القاما، أقوى تمركز، جدار الكول/البوت، الانقلاب
+    - الأسهم: AAPL TSLA META MSFT NVDA AMD GOOGL (أو متغير GAMMA_SYMBOLS) | ENABLE_GAMMA_SCAN = False يطفيه
+
 التشغيل:
-  pip install yfinance pandas requests lxml
+  pip install yfinance pandas requests lxml matplotlib
   python short_bot.py               # يشتغل باستمرار
   python short_bot.py --once        # فحص مرة وحدة بس
   python short_bot.py --algotest    # يجرب كشف خوارزميات التقطيع (بدون نت)
@@ -94,6 +99,8 @@
   python short_bot.py --ifvgtest    # يجرب الإنفيرجن (بدون نت)
   python short_bot.py --pdh1htest   # يجرب سحب مقاومة اليوم السابق فريم ساعة (بدون نت)
   python short_bot.py --smttest     # يجرب اتجاه السوق ناسداك/سباكس (بدون نت)
+  python short_bot.py --gammatest   # يجرب سكنر القاما (بدون نت)
+  python short_bot.py --gammanow [--send] [NVDA AMD]   # تقرير القاما على بيانات حقيقية
 """
 
 import gc
@@ -283,6 +290,22 @@ GAP_4H_24H = True               # فريم 4 ساعات: True = 24 ساعة (ي�
 #   لو (14) نبه اليوم 🟢 صاعد ← ما يرسل بوت (سحب المقاومة) باقي اليوم
 #   ما نبه (14) اليوم ← كول وبوت عادي | يشمل: (12) الأسبوعي مع العقد، (13) اليوم السابق 4 ساعات، (15) فريم ساعة
 MARKET_FILTER = True             # True = شغال | False = كول وبوت دايماً
+
+# ---- فلتر اتجاه السوق (2): SPY و QQQ مقابل متوسط 20 على فريم 4 ساعات (21 نوفمبر 2026) ----
+#   فلتر (14) فوق ما يشتغل إلا لو صار تنبيه ناسداك/سباكس، وأغلب الأيام ما يصير، فالكول يطلع والسوق نازل
+#   هذا يشيك الاتجاه كل مرة:
+#   🔴 هابط: SPY أو QQQ (واحد منهم يكفي) تحت متوسط 20 على فريم 4 ساعات أو اليومي ← بوت بس، ما فيه كول
+#   🟢 صاعد: الاثنين فوق متوسط 20 على الفريمين ← ما فيه بوت (سحب مقاومة / IFVG هبوطي)
+#   (TREND_BLOCK_PUTS = False ← البوت يطلع دايماً حتى لو السوق صاعد)
+#   يشمل السحب بس: (12) و(1ك-2) و(13) و(15) — الإنفيرجن ما يدخل (إلا لو TREND_FILTER_IFVG = True)
+TREND_FILTER = True              # True = شغال | False = مطفي
+TREND_SYMBOLS = ("SPY", "QQQ")   # الصناديق اللي يحكم منها على اتجاه السوق
+TREND_FRAME_MIN = 240            # الفريم: 240 = 4 ساعات (4-8، 8-12، 12-4، 4-8 نيويورك) | 60 = ساعة
+TREND_DAILY = True               # True = يشيك المتوسط على اليومي بعد (أي واحد تحت = هابط) | False = 4 ساعات بس
+TREND_EMA = 20                   # طول المتوسط المتحرك (EMA)
+TREND_BLOCK_PUTS = True          # True = لو السوق صاعد (كله فوق المتوسط) ما يرسل بوت | False = البوت دايماً
+TREND_CACHE_MIN = 15             # يعيد حساب الاتجاه كل كذا دقيقة
+TREND_FILTER_IFVG = False        # False = الفلتر على السحب بس، الإنفيرجن يطلع كول وبوت مثل قبل | True = الإنفيرجن بعد
 
 # ---- (12) سحب السيولة الأسبوعي (دعم ← كول | مقاومة ← بوت) + العقد - الأسهم من 100$ إلى 350$ ----
 #   نفس شمعة السحب في (1ك-2)، بس الأسهم اللي سعرها داخل النطاق يجيها تنبيه واحد بالأسبوع (أول سحب، دعم أو مقاومة)
@@ -1608,13 +1631,111 @@ def _smt_today_load():
         _SMT_TODAY[day] = None if _SMT_TODAY.get(day, side) != side else side
 
 
+_TREND = {"at": 0.0, "side": None, "ok_at": 0.0}   # آخر حساب لاتجاه السوق (SPY/QQQ)
+_TREND_LOCK = threading.Lock()
+
+
+def trend_side_from(frames):
+    """frames = {(الرمز، الفريم): شموع}. "bear" لو أي واحد منها تحت متوسط TREND_EMA،
+    "bull" لو كلها فوقه (والبيانات كاملة)، وإلا None."""
+    sides = []
+    for c in frames.values():
+        if c is None or len(c) < TREND_EMA:
+            continue
+        close = c["Close"].astype(float)
+        ema = close.ewm(span=TREND_EMA, adjust=False).mean()
+        sides.append("bear" if close.iloc[-1] < ema.iloc[-1] else "bull")
+    if "bear" in sides:
+        return "bear"
+    if sides and len(sides) == len(frames):
+        return "bull"
+    return None
+
+
+def market_trend(now=None):
+    """اتجاه السوق من SPY و QQQ على فريم TREND_FRAME_MIN: "bear" / "bull" / None (مخلوط).
+    ينحسب كل TREND_CACHE_MIN دقيقة. لو التحميل فشل يكمل على آخر اتجاه (لين ساعتين)."""
+    if not TREND_FILTER:
+        return None
+    with _TREND_LOCK:
+        if time.time() - _TREND["at"] < TREND_CACHE_MIN * 60:
+            return _TREND["side"]
+        _TREND["at"] = time.time()
+        now = now or pd.Timestamp.now(tz=NY)
+        frames = {}
+        try:
+            for t, df in download_batches(list(TREND_SYMBOLS), len(TREND_SYMBOLS), period="30d",
+                                          interval=f"{GAP_BASE_MIN}m", prepost=True):
+                df = to_ny(df)[OHLC]
+                frames[(t, "4h")] = only_closed(to_frame(df, TREND_FRAME_MIN, overnight=False),
+                                                df.index.max(), now)
+            if TREND_DAILY:                        # اليومي: آخر سعر مقابل متوسط 20 يوم
+                for t, df in download_batches(list(TREND_SYMBOLS), len(TREND_SYMBOLS), period="6mo",
+                                              interval="1d", prepost=False):
+                    frames[(t, "1d")] = df[OHLC]
+        except Exception as e:
+            log(f"اتجاه السوق (SPY/QQQ): خطأ - {e}")
+        need = len(TREND_SYMBOLS) * (2 if TREND_DAILY else 1)
+        if frames:
+            side = trend_side_from(frames)
+            if side == "bull" and len(frames) < need:      # صاعد بس لو كل الفريمات وصلت
+                side = None
+            if side != _TREND["side"]:
+                below = [f"{s} ({'يومي' if f == '1d' else f'{TREND_FRAME_MIN // 60} ساعات'})"
+                         for (s, f), c in frames.items() if trend_side_from({0: c}) == "bear"]
+                txt = {"bear": "هابط 🔴 ← بوت بس، الكول موقف | تحت المتوسط: " + "، ".join(below),
+                       "bull": "صاعد 🟢 ← " + ("البوت موقف" if TREND_BLOCK_PUTS else "كول وبوت")
+                       }.get(side, "ما قدرت أحدد ← كول وبوت")
+                log(f"اتجاه السوق ({' و'.join(TREND_SYMBOLS)} مقابل متوسط {TREND_EMA}): {txt}")
+            _TREND["side"], _TREND["ok_at"] = side, time.time()
+        elif time.time() - _TREND["ok_at"] > 2 * 3600:
+            _TREND["side"] = None                      # بيانات قديمة: ما نوقف شي
+        return _TREND["side"]
+
+
 def market_blocks(side, now=None):
-    """True = لا ترسل: "low" (كول) و(14) قال هابط اليوم، أو "high" (بوت) و(14) قال صاعد اليوم."""
-    if not MARKET_FILTER:
-        return False
+    """True = لا ترسل. "low" = كول، "high" = بوت.
+    (14): الكول ينوقف لو قال هابط اليوم، والبوت لو قال صاعد.
+    الاتجاه (TREND_FILTER): الكول ينوقف لو SPY و QQQ تحت المتوسط، والبوت لو الاثنين فوقه."""
     now = now or pd.Timestamp.now(tz=NY)
-    d = _SMT_TODAY.get(f"{pd.Timestamp(now).tz_convert(NY):%Y%m%d}")
-    return (side == "low" and d == "bear") or (side == "high" and d == "bull")
+    if MARKET_FILTER:
+        d = _SMT_TODAY.get(f"{pd.Timestamp(now).tz_convert(NY):%Y%m%d}")
+        if (side == "low" and d == "bear") or (side == "high" and d == "bull"):
+            return True
+    if TREND_FILTER:
+        tr = market_trend(now)
+        if (side == "low" and tr == "bear") or (side == "high" and tr == "bull" and TREND_BLOCK_PUTS):
+            return True
+    return False
+
+
+def trend_self_test():
+    """python short_bot.py --trendtest — يجرب فلتر اتجاه السوق بدون نت."""
+    idx = pd.date_range("2026-11-10 04:00", periods=40, freq="4h", tz=NY)
+    up = pd.DataFrame({"Close": [100 + i for i in range(40)]}, index=idx)
+    down = pd.DataFrame({"Close": [140 - i for i in range(40)]}, index=idx)
+    assert trend_side_from({"SPY": down, "QQQ": down}) == "bear"
+    assert trend_side_from({"SPY": up, "QQQ": up}) == "bull"
+    assert trend_side_from({"SPY": up, "QQQ": down}) == "bear"
+    assert trend_side_from({("SPY", "4h"): up, ("QQQ", "4h"): up, ("SPY", "1d"): down, ("QQQ", "1d"): up}) == "bear"
+    assert trend_side_from({"SPY": down.iloc[:5], "QQQ": down.iloc[:5]}) is None
+    assert trend_side_from({"SPY": up, "QQQ": up.iloc[:5]}) is None
+    print("✅ أي واحد (SPY أو QQQ، 4 ساعات أو يومي) تحت المتوسط = هابط | كلها فوقه = صاعد | بيانات ناقصة = بدون فلتر")
+    saved = dict(_TREND)
+    try:
+        _SMT_TODAY.clear()
+        _TREND.update(at=time.time(), side="bear", ok_at=time.time())
+        assert market_blocks("low") and not market_blocks("high")
+        print("✅ السوق هابط ← الكول ينوقف والبوت يطلع")
+        _TREND.update(side="bull")
+        assert market_blocks("high") and not market_blocks("low")
+        print("✅ السوق صاعد ← البوت ينوقف والكول يطلع")
+        _TREND.update(side=None)
+        assert not market_blocks("low") and not market_blocks("high")
+        print("✅ مخلوط ← الاثنين يطلعون")
+        print("TREND TEST OK")
+    finally:
+        _TREND.update(saved)
 
 
 # ================== (13) سحب سيولة دعم ومقاومة اليوم السابق - فريم 4 ساعات ==================
@@ -1786,6 +1907,8 @@ def pdh1h_self_test():
     saved = (with_gamma, send_telegram)
     with_gamma = lambda m, t, s: m
     send_telegram = lambda m, **k: got.append(m)
+    trend_saved = dict(_TREND)
+    _TREND.update(at=time.time() + 10 ** 6, side=None)   # بدون فلتر SPY/QQQ (بدون نت)
     try:
         assert pdh1h_check("GOOGL", df, now, set()) == 1, "ما نبه"
         print("✅ ذيل 286.10 فوق قمة أمس 284.97 والإغلاق 283 تحتها وتحت إغلاق أمس 284 = تنبيه")
@@ -1822,6 +1945,7 @@ def pdh1h_self_test():
         print("PDH1H TEST OK")
     finally:
         with_gamma, send_telegram = saved
+        _TREND.update(trend_saved)
 
 
 PD4H_TEST_ID = "1"   # رسالة تجريبية مرة وحدة بعد الرفع — غيّر الرقم لو تبي وحدة ثانية
@@ -2164,6 +2288,8 @@ def scan_ifvg(symbols, sent, now=None):
                     continue
                 if (now - pd.Timestamp(res["end"])).total_seconds() / 60 > IFVG_MAX_ALERT_DELAY_MIN:
                     continue                    # شمعة قديمة، مو إغلاق جديد
+                if TREND_FILTER_IFVG and market_blocks("low" if res["side"] == "bull" else "high", now):
+                    continue                    # عكس اتجاه السوق
                 key = f"{t}-{tag}-{res['side']}-{res['candle_time']}"
                 if key in sent:
                     continue
@@ -2384,6 +2510,8 @@ def scan_watch_ifvg(symbols, sent, now=None, do_1h=True, do_4h=True, do_1h24=Fal
                     continue
                 if (now - pd.Timestamp(res["end"])).total_seconds() / 60 > IFVG_MAX_ALERT_DELAY_MIN:
                     continue                    # شمعة قديمة، مو إغلاق جديد
+                if TREND_FILTER_IFVG and market_blocks("low" if res["side"] == "bull" else "high", now):
+                    continue                    # عكس اتجاه السوق (صعودي والسوق هابط / هبوطي والسوق صاعد)
                 key = f"{t}-{tag}-{res['side']}-{res['candle_time']}"
                 if key in sent:
                     continue
@@ -3953,6 +4081,382 @@ def algo_self_test():
 
 
 
+# ================== (16) سكنر القاما - تمركز الصانع (منقول من gamma_scanner.py) ==================
+#   تقرير يومي 8:30 الصبح نيويورك + تقرير أول ما يشتغل البوت (مرة باليوم)
+#   لكل سهم: صورة شارت السترايكات + سيولة الصانع، أقوى تمركز، جدار الكول/البوت، الانقلاب
+#   الأسهم: GAMMA_SCAN_SYMBOLS أو متغير GAMMA_SYMBOLS في Railway | ENABLE_GAMMA_SCAN = False يطفيه
+#   كل أسماء هالقسم تبدأ بـ GS_ / gs_ عشان ما تتعارض مع قاما سحب السيولة فوق
+ENABLE_GAMMA_SCAN = True
+GAMMA_SCAN_SYMBOLS = ([s.strip().upper() for s in os.environ.get("GAMMA_SYMBOLS", "").split(",") if s.strip()]
+                      or ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL"])
+GS_SEND_ON_START = True          # يرسل التقرير أول ما يشتغل البوت (لو ما انرسل اليوم)
+GS_START_ID = "1"                # غيّر الرقم عشان يعيد تقرير التشغيل بعد الرفع حتى لو انرسل اليوم
+GS_DAILY_AT_NY = (8, 30)         # التقرير اليومي من 8:30 الصبح نيويورك
+GS_DAILY_UNTIL_NY = (16, 0)      # لو اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
+GS_STATE_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gamma_scanner_state.txt")
+GS_LOOP_SEC = 30
+GS_MAX_DTE = 30                  # الانتهاءات من اليوم إلى كذا يوم
+GS_MAX_EXPS = 4                  # أقصى عدد انتهاءات (أقربها)
+GS_RANGE_PCT = 20                # السترايكات داخل ±كذا % من السعر
+GS_TOP_N = 3                     # كم سترايك في "أقوى تمركز"
+GS_SEND_CHART = True             # صورة شارت السترايكات (يحتاج matplotlib، ولو مو موجود يرسل نص بس)
+GS_CHART_RANGE_PCT = 12
+GS_CHART_MAX_STRIKES = 40
+
+
+def gs_get_spot(t):
+    import yfinance as yf
+    with _YF_LOCK:
+        tk = yf.Ticker(t)
+        try:
+            p = tk.fast_info.get("last_price") or tk.fast_info.get("lastPrice")
+            if p:
+                return float(p)
+        except Exception:
+            pass
+        h = tk.history(period="5d", interval="1d")
+    return float(h["Close"].dropna().iloc[-1])
+
+
+def gs_get_chain(t):
+    """[(سترايك، انتهاء، IV، مفتوحة، كول؟، فوليوم)] لأقرب الانتهاءات، والانتهاءات."""
+    import yfinance as yf
+    today = pd.Timestamp.now(tz=NY).date()
+    last = today + timedelta(days=GS_MAX_DTE)
+    with _YF_LOCK:
+        tk = yf.Ticker(t)
+        opts = tk.options or []
+    exps = sorted(e for e in opts if today <= pd.Timestamp(e).date() <= last)[:GS_MAX_EXPS]
+    if not exps:
+        log(f"سكنر القاما: {t}: ياهو ما رجّع انتهاءات عقود ({len(opts)} انتهاء بالكل)")
+    raw, rows_all = [], 0
+    for e in exps:
+        with _YF_LOCK:
+            ch = tk.option_chain(e)
+        exp = pd.Timestamp(e).date()
+        for df, is_call in ((ch.calls, True), (ch.puts, False)):
+            for x in df.itertuples():
+                rows_all += 1
+                oi = 0 if pd.isna(x.openInterest) else int(x.openInterest)
+                if oi <= 0:
+                    continue
+                iv = 0 if pd.isna(x.impliedVolatility) else float(x.impliedVolatility)
+                vol = 0 if pd.isna(x.volume) else int(x.volume)
+                raw.append((float(x.strike), exp, iv, oi, is_call, vol))
+    if exps and not raw:
+        log(f"سكنر القاما: {t}: ياهو رجّع {rows_all} عقد بس العقود المفتوحة كلها صفر")
+    # قبل الافتتاح ياهو يرجع IV قريب من الصفر: نعوضها بوسيط IV لنفس الانتهاء، وإلا وسيط الكل
+    good = [r for r in raw if r[2] > 0.01]
+    all_ivs = sorted(r[2] for r in good)
+    med_all = all_ivs[len(all_ivs) // 2] if all_ivs else 0.4
+    med = {}
+    for e in {r[1] for r in raw}:
+        ivs = sorted(r[2] for r in good if r[1] == e)
+        med[e] = ivs[len(ivs) // 2] if ivs else med_all
+    return [(k, e, iv if iv > 0.01 else med[e], oi, c, v) for k, e, iv, oi, c, v in raw], exps
+
+
+def gs_gex_at(rows, s):
+    tot = 0.0
+    for k, yrs, iv, oi, is_call, _ in rows:
+        g = _bs_gamma(s, k, yrs, iv) * oi * 100 * s * s * 0.01
+        tot += g if is_call else -g
+    return tot
+
+
+def gs_levels(chain, exps, spot):
+    """كل أرقام السهم من سلسلة العقود، أو None."""
+    lo, hi = spot * (1 - GS_RANGE_PCT / 100), spot * (1 + GS_RANGE_PCT / 100)
+    yrs = {e: _opt_years(e) for e in {x[1] for x in chain}}
+    rows = [(k, yrs[e], iv, oi, c, v) for k, e, iv, oi, c, v in chain if lo <= k <= hi]
+    if not rows:
+        return None
+    calls, puts, oi_k, vol_k = {}, {}, {}, {}
+    call_oi = put_oi = 0
+    for k, y, iv, oi, is_call, vol in rows:
+        g = _bs_gamma(spot, k, y, iv) * oi * 100 * spot * spot * 0.01
+        d = calls if is_call else puts
+        d[k] = d.get(k, 0.0) + g
+        o = oi_k.setdefault(k, [0, 0])
+        o[0 if is_call else 1] += oi
+        vol_k[k] = vol_k.get(k, 0) + (vol or 0)
+        if is_call:
+            call_oi += oi
+        else:
+            put_oi += oi
+    strikes = sorted(set(calls) | set(puts))
+    net = {k: calls.get(k, 0.0) - puts.get(k, 0.0) for k in strikes}
+    gross = {k: calls.get(k, 0.0) + puts.get(k, 0.0) for k in strikes}
+    grid = [spot * (1 + i / 200) for i in range(-30, 31)]                  # ±15% بخطوة 0.5%
+    vals = [gs_gex_at(rows, s) for s in grid]
+    flips = [(grid[i] + grid[i + 1]) / 2 for i in range(len(grid) - 1) if (vals[i] < 0) != (vals[i + 1] < 0)]
+    ko = max(oi_k, key=lambda k: sum(oi_k[k]))
+    kv = max(vol_k, key=vol_k.get) if max(vol_k.values()) > 0 else None
+    return {
+        "spot": spot, "exps": exps, "calls": calls, "puts": puts, "net_k": net, "gross": gross,
+        "call_wall": max(calls, key=calls.get) if calls else None,
+        "put_wall": max(puts, key=puts.get) if puts else None,
+        "top": sorted(gross, key=gross.get, reverse=True)[:GS_TOP_N],
+        "net": gs_gex_at(rows, spot),
+        "call_gex": sum(calls.values()), "put_gex": sum(puts.values()),
+        "call_oi": call_oi, "put_oi": put_oi,
+        "oi_value": (call_oi + put_oi) * 100 * spot,
+        "flip": min(flips, key=lambda x: abs(x - spot)) if flips else None,
+        "oi_top": (ko, oi_k[ko][0], oi_k[ko][1]),
+        "vol_top": (kv, vol_k[kv]) if kv is not None else None,
+    }
+
+
+def _gs_n(v):
+    return f"{v / 1e6:.2f}M" if v >= 1e6 else f"{v / 1e3:.1f}K" if v >= 1e3 else f"{v:.0f}"
+
+
+def gs_stock_message(t, lv):
+    spot = lv["spot"]
+    pct = lambda k: f"{(k / spot - 1) * 100:+.1f}%"
+    net = lv["net"]
+    pcr = lv["put_oi"] / lv["call_oi"] if lv["call_oi"] else 0
+    L = [f"🧲 ${t} — {spot:.2f}",
+         f"الانتهاءات: {', '.join(pd.Timestamp(e).strftime('%m-%d') for e in lv['exps'])}",
+         "",
+         "💰 سيولة الصانع:",
+         f"صافي القاما: {_fmt_usd(net)} لكل 1% {'🟢' if net >= 0 else '🔴'}",
+         f"قاما الكول: {_fmt_usd(lv['call_gex'])} | قاما البوت: {_fmt_usd(-lv['put_gex'])}",
+         f"العقود المفتوحة: {_gs_n(lv['call_oi'] + lv['put_oi'])} (قيمتها {_fmt_usd(lv['oi_value'])})",
+         f"بوت/كول: {pcr:.2f}",
+         "",
+         "🎯 أقوى تمركز:"]
+    for i, k in enumerate(lv["top"], 1):
+        side = "كول" if lv["calls"].get(k, 0) >= lv["puts"].get(k, 0) else "بوت"
+        L.append(f"{i}) {k:g} ({pct(k)}) — {_fmt_usd(lv['gross'][k])} غالبه {side}")
+    L.append("")
+    if lv["call_wall"] is not None:
+        L.append(f"🟩 جدار الكول (مقاومة): {lv['call_wall']:g} ({pct(lv['call_wall'])})")
+    if lv["put_wall"] is not None:
+        L.append(f"🟥 جدار البوت (دعم): {lv['put_wall']:g} ({pct(lv['put_wall'])})")
+    if lv["flip"] is not None:
+        f = lv["flip"]
+        L.append(f"🔁 الانقلاب: {f:.2f} ({pct(f)}) — السعر {'فوقه' if spot > f else 'تحته'}")
+    k, c, p = lv["oi_top"]
+    L.append(f"📌 أكثر عقود مفتوحة: {k:g} ({_gs_n(c)} كول / {_gs_n(p)} بوت)")
+    if lv["vol_top"]:
+        k, v = lv["vol_top"]
+        L.append(f"🔥 أكثر فوليوم: {k:g} ({_gs_n(v)})")
+    L.append("")
+    L.append("موجب = حركة أهدى والسعر ينشد للسترايكات الكبيرة" if net >= 0
+             else "سالب = الصانع يطارد السعر، الحركة أقوى وأسرع")
+    return "\n".join(L)
+
+
+def gs_summary_message(results, miss, prefix=""):
+    now = pd.Timestamp.now(tz=LOCAL_TZ)
+    L = [f"{prefix}🧲 سكنر تمركز الصانع — {now:%Y-%m-%d %H:%M} (توقيتك)",
+         f"أقرب {GS_MAX_EXPS} انتهاءات، السترايكات ±{GS_RANGE_PCT}% من السعر",
+         "",
+         "ترتيب سيولة الصانع (صافي القاما لكل 1%):"]
+    for i, (t, lv) in enumerate(sorted(results, key=lambda x: -x[1]["net"]), 1):
+        L.append(f"{i}) ${t} {lv['spot']:.2f} | {_fmt_usd(lv['net'])} {'🟢' if lv['net'] >= 0 else '🔴'}"
+                 f" | أقوى تمركز {lv['top'][0]:g}")
+    if miss:
+        L += ["", "ما فيه بيانات عقود: " + " ".join(miss)]
+    L += ["", "🟢 موجب = حركة أهدى | 🔴 سالب = حركة أقوى وأسرع"]
+    return "\n".join(L)
+
+
+_GS_PLOT_LOCK = threading.Lock()   # matplotlib ما يتحمل رسمتين بنفس اللحظة من خيطين
+
+
+def gs_strike_chart(t, lv):
+    """شارت السترايكات: قاما الكول (أخضر) والبوت (أحمر) لكل سترايك + الصافي + السعر والمستويات."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    spot = lv["spot"]
+    ks = [k for k in sorted(lv["gross"]) if abs(k / spot - 1) * 100 <= GS_CHART_RANGE_PCT]
+    if len(ks) > GS_CHART_MAX_STRIKES:
+        ks = sorted(sorted(ks, key=lambda k: abs(k - spot))[:GS_CHART_MAX_STRIKES])
+    if not ks:
+        return None
+    c = [lv["calls"].get(k, 0) / 1e6 for k in ks]
+    p = [-lv["puts"].get(k, 0) / 1e6 for k in ks]
+    n = [lv["net_k"].get(k, 0) / 1e6 for k in ks]
+    y = list(range(len(ks)))
+
+    def ypos(price):
+        if price <= ks[0]:
+            return 0
+        if price >= ks[-1]:
+            return len(ks) - 1
+        for i in range(len(ks) - 1):
+            if ks[i] <= price <= ks[i + 1]:
+                return i + (price - ks[i]) / (ks[i + 1] - ks[i])
+        return 0
+
+    bg, fg, grid = "#0f1419", "#d7dde3", "#26313b"
+    with _GS_PLOT_LOCK:
+        fig, ax = plt.subplots(figsize=(8, max(6, len(ks) * 0.28)), dpi=130)
+        try:
+            fig.patch.set_facecolor(bg)
+            ax.set_facecolor(bg)
+            ax.barh(y, c, color="#22c55e", height=0.75, label="Call GEX")
+            ax.barh(y, p, color="#ef4444", height=0.75, label="Put GEX")
+            ax.scatter(n, y, color="#facc15", s=14, zorder=3, label="Net GEX")
+            ax.axvline(0, color="#5b6670", lw=0.8)
+
+            def hline(price, color, text, style="-"):
+                yy = ypos(price)
+                ax.axhline(yy, color=color, ls=style, lw=1.3)
+                ax.text(ax.get_xlim()[1], yy, f" {text} {price:.2f}", color=color, va="center", ha="left", fontsize=8)
+
+            ax.set_yticks(y)
+            ax.set_yticklabels([f"{k:g}" for k in ks], fontsize=7, color=fg)
+            ax.tick_params(axis="x", colors=fg, labelsize=8)
+            for s in ax.spines.values():
+                s.set_color(grid)
+            ax.set_axisbelow(True)
+            ax.grid(axis="x", color=grid, lw=0.6)
+            ax.set_xlabel("Gamma exposure ($M per 1% move)", color=fg, fontsize=9)
+            hline(spot, "#38bdf8", "Spot")
+            if lv["flip"] is not None and ks[0] <= lv["flip"] <= ks[-1]:
+                hline(lv["flip"], "#f59e0b", "Flip", "--")
+            if lv["call_wall"] in ks:
+                hline(lv["call_wall"], "#22c55e", "Call wall", ":")
+            if lv["put_wall"] in ks:
+                hline(lv["put_wall"], "#ef4444", "Put wall", ":")
+            top = lv["top"][0]
+            if top in ks:
+                ax.annotate("Strongest", xy=(max(c[ks.index(top)], 0), ks.index(top)), xytext=(6, 0),
+                            textcoords="offset points", color="#facc15", fontsize=8, va="center")
+            exps = ", ".join(pd.Timestamp(e).strftime("%m-%d") for e in lv["exps"])
+            title = f"${t}  {spot:.2f}  |  Net GEX {_fmt_usd(lv['net'])}  |  exp {exps}"
+            ax.set_title(title.replace("$", r"\$"), color=fg, fontsize=10, loc="left")
+            leg = ax.legend(loc="lower right", fontsize=7, facecolor=bg, edgecolor=grid)
+            for tx in leg.get_texts():
+                tx.set_color(fg)
+            fig.tight_layout()
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png", facecolor=bg, bbox_inches="tight")
+        finally:
+            plt.close(fig)
+    return buf.getvalue()
+
+
+def gs_scan(symbols):
+    results, miss = [], []
+    for t in symbols:
+        try:
+            spot = gs_get_spot(t)
+            chain, exps = gs_get_chain(t)
+            lv = gs_levels(chain, exps, spot) if chain else None
+        except Exception as e:
+            log(f"سكنر القاما: {t}: {e}")
+            lv = None
+        if lv:
+            results.append((t, lv))
+        else:
+            miss.append(t)
+        time.sleep(1)
+    free_memory()
+    return results, miss
+
+
+def gs_send_report(symbols, prefix="", send=True, save_dir=None):
+    t0 = time.time()
+    results, miss = gs_scan(symbols)
+    if send:
+        out = lambda txt, photo=None: send_telegram(txt, kind="gamma", photo=photo, head=False)
+    else:
+        out = lambda txt, photo=None: log(txt)
+    out(gs_summary_message(results, miss, prefix))
+    for t, lv in results:
+        png = None
+        if GS_SEND_CHART:
+            try:
+                png = gs_strike_chart(t, lv)
+            except ImportError:
+                log("سكنر القاما: matplotlib مو مثبت، يرسل نص بس")
+            except Exception as e:
+                log(f"سكنر القاما: شارت {t}: {e}")
+        if png and save_dir:
+            with open(os.path.join(save_dir, f"gamma_{t}.png"), "wb") as f:
+                f.write(png)
+        out(gs_stock_message(t, lv), photo=png)
+        time.sleep(1)
+    log(f"[{datetime.now():%H:%M}] سكنر القاما: {len(results)} سهم، {len(miss)} بدون بيانات — {time.time() - t0:.0f} ثانية")
+
+
+def _gs_state():
+    try:
+        with open(GS_STATE_FILE, encoding="utf-8") as f:
+            return dict(x.strip().split("=", 1) for x in f if "=" in x)
+    except FileNotFoundError:
+        return {}
+
+
+def _gs_save_state(st):
+    try:
+        with open(GS_STATE_FILE, "w", encoding="utf-8") as f:
+            f.writelines(f"{k}={v}\n" for k, v in st.items())
+    except Exception as e:
+        log(f"سكنر القاما: ما قدرت أحفظ الحالة: {e}")
+
+
+def gs_maybe_send(first=False):
+    st = _gs_state()
+    now = pd.Timestamp.now(tz=NY)
+    day = str(now.date())
+    if first and GS_SEND_ON_START and (st.get("start_day") != day or st.get("start_id") != GS_START_ID):
+        st.update(start_day=day, start_id=GS_START_ID)   # تقرير التشغيل له مفتاح لحاله
+        _gs_save_state(st)                                # ما يلغي التقرير اليومي 8:30
+        gs_send_report(GAMMA_SCAN_SYMBOLS, prefix="🚀 أول تنبيه اليوم\n")
+        return
+    if now.weekday() >= 5 or not (GS_DAILY_AT_NY <= (now.hour, now.minute) < GS_DAILY_UNTIL_NY):
+        return
+    if st.get("day") == day:
+        return
+    st["day"] = day
+    _gs_save_state(st)
+    gs_send_report(GAMMA_SCAN_SYMBOLS)
+
+
+def gamma_run_forever():
+    log(f"سكنر القاما: بدأ — {', '.join(GAMMA_SCAN_SYMBOLS)} | التقرير اليومي "
+        f"{GS_DAILY_AT_NY[0]}:{GS_DAILY_AT_NY[1]:02d} نيويورك")
+    try:
+        gs_maybe_send(first=True)
+    except Exception as e:
+        log(f"سكنر القاما: خطأ - {e}")
+    while True:
+        try:
+            gs_maybe_send()
+        except Exception as e:
+            log(f"سكنر القاما: خطأ - {e}")
+        time.sleep(GS_LOOP_SEC)
+
+
+def gamma_self_test():
+    """python short_bot.py --gammatest — يجرب سكنر القاما بدون نت."""
+    exp = (pd.Timestamp.now(tz=NY) + pd.Timedelta(days=7)).date()
+    fake = [(95, exp, 0.4, 9000, False, 1200), (100, exp, 0.4, 20000, False, 3000),
+            (100, exp, 0.4, 15000, True, 8000), (105, exp, 0.4, 25000, True, 4000),
+            (110, exp, 0.4, 6000, True, 900), (90, exp, 0.4, 3000, False, 100),
+            (97.5, exp, 0.4, 4000, False, 500), (102.5, exp, 0.4, 7000, True, 2500)]
+    lv = gs_levels(fake, [exp.isoformat()], 101.0)
+    assert lv["call_wall"] == 105 and lv["put_wall"] == 100, lv
+    assert lv["oi_top"] == (100, 15000, 20000), lv
+    print(gs_summary_message([("TEST", lv)], []))
+    print("\n" + gs_stock_message("TEST", lv))
+    try:
+        png = gs_strike_chart("TEST", lv)
+        with open("gamma_TEST.png", "wb") as f:
+            f.write(png)
+        print(f"\nالشارت: gamma_TEST.png ({len(png) // 1024} KB)")
+    except ImportError:
+        print("\n(matplotlib مو مثبت: بدون شارت)")
+    print("GAMMA TEST OK")
+
+
 def main():
     if "--algotest" in sys.argv:
         algo_self_test()
@@ -3973,6 +4477,9 @@ def main():
     if "--smttest" in sys.argv:
         smt_self_test()
         return
+    if "--trendtest" in sys.argv:
+        trend_self_test()
+        return
     if "--frimontest" in sys.argv:
         frimon_self_test()
         return
@@ -3981,6 +4488,14 @@ def main():
         return
     if "--ifvgtest" in sys.argv:
         ifvg_self_test()
+        return
+    if "--gammatest" in sys.argv:
+        gamma_self_test()
+        return
+    if "--gammanow" in sys.argv:   # python short_bot.py --gammanow [--send] [NVDA AMD]
+        _load_chats()
+        syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or GAMMA_SCAN_SYMBOLS
+        gs_send_report(syms, prefix="🧪 تجربة\n", send="--send" in sys.argv, save_dir=".")
         return
     once = "--once" in sys.argv
     _load_chats()
@@ -3998,8 +4513,13 @@ def main():
             pw4h_txt += f" + سحب دعم/مقاومة اليوم السابق 4 ساعات مع القاما ({', '.join(PD4H_SYMBOLS)})"
         if ENABLE_PDH1H or ENABLE_PDL1H:
             pw4h_txt += f" + سحب دعم/مقاومة اليوم السابق فريم ساعة ({len(PD4H_SYMBOLS)} أسهم)"
+        if ENABLE_GAMMA_SCAN:
+            pw4h_txt += f" + سكنر القاما اليومي ({len(GAMMA_SCAN_SYMBOLS)} أسهم)"
         if ENABLE_SMT:
             pw4h_txt += f" + اتجاه السوق (ناسداك مقابل سباكس، فريم {SMT_FRAME_MIN} دقيقة)"
+        if TREND_FILTER:
+            pw4h_txt += (f" + فلتر اتجاه السوق ({' أو '.join(TREND_SYMBOLS)} تحت متوسط {TREND_EMA} "
+                         f"على {TREND_FRAME_MIN // 60} ساعات{' أو اليومي' if TREND_DAILY else ''} = سحب بوت بس)")
         if ENABLE_IFVG and (ENABLE_IFVG_1H or ENABLE_IFVG_4H):
             fr = [n for on, n in ((ENABLE_IFVG_1H, "ساعة"), (ENABLE_IFVG_4H, "4 ساعات")) if on]
             pw4h_txt += f" + الإنفيرجن IFVG فريم {' و'.join(fr)} ({len(WATCH_SYMBOLS)} رمز)"
@@ -4026,6 +4546,8 @@ def main():
             threading.Thread(target=frimon_run_forever, daemon=True, name="frimon").start()
         if ENABLE_BORROW_DROP:   # نزول الشورت المتاح أكثر من 90%
             threading.Thread(target=bz_run_forever, daemon=True, name="borrow_drop").start()
+        if ENABLE_GAMMA_SCAN:    # (16) سكنر القاما - تقرير يومي 8:30 الصبح نيويورك
+            threading.Thread(target=gamma_run_forever, daemon=True, name="gamma_scan").start()
 
     pwl_last = 0.0
     ifvg_last = None

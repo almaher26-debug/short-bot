@@ -64,23 +64,38 @@
     - التنبيه: كول مع الأهداف والوقف وعقد كول مدته أسبوعين
     - الأسهم: قائمة المراقبة اللي سعرها 100$-400$ | ENABLE_FRIMON = False يطفيه
 
-(12) سحب السيولة الأسبوعي - فريم 4 ساعات (4-8، 8-12، 12-4، 4-8 نيويورك) + العقد - كل قائمة المراقبة (بدون شرط سعر)
+(12) سحب السيولة الأسبوعي - فريم ساعة (4 الفجر - 8 بالليل نيويورك) + العقد - كل قائمة المراقبة (بدون شرط سعر)
+    - التأكيد: شمعة تقفل فوق قمة شمعة السحب (دعم → كول) أو تحت قاعها (مقاومة → بوت) | WKOPT_BREAK_CONFIRM
+    - التنبيه: الاتجاه + الوقف (طرف ذيل السحب) + العقد + أفضل دخول لو فيه أوردر بلوك أو CISD (WKOPT_ENTRY)
     - الدعم: ذيل الشمعة بس نزل تحت قاع الأسبوع السابق، والافتتاح والإغلاق فوقه → كول
     - المقاومة: ذيل الشمعة بس طلع فوق قمة الأسبوع السابق، والافتتاح والإغلاق تحتها → بوت
     - WKOPT_PUT_ONLY = True = البوت بس (الكول يرجع على (1ك-2) بدون عقد)
     - لو رجع اختبر المستوى وسوى سحب ذيل ثاني → تنبيه ثاني "🔁 إعادة اختبار" (WKOPT_REALERT = False = تنبيه واحد بالأسبوع)
     - العقد: أكثر من 10 أيام، حجم تداول فوق 500، عقود مفتوحة فوق 1000، دلتا فوق 0.1200 + قاما العقد
-    - لو ما لقى عقد بالشروط ينبه بدونه | المؤشرات (سباكس) تنبيه بدون عقد | ENABLE_WKOPT = False يطفيه
+    - لو ما لقى عقد بالشروط ما ينبه (WKOPT_REQUIRE_CONTRACT) | المؤشرات (سباكس) تنبيه بدون عقد | ENABLE_WKOPT = False يطفيه
 
 (15) سحب دعم ومقاومة اليوم السابق - فريم ساعة (الجلسة الممددة) - أسهم القسم (13)
     - 🔴 مقاومة: ذيل شمعة الساعة فوق قمة اليوم السابق والإغلاق تحتها، والسهم هابط (تحت إغلاق أمس)
     - 🟢 دعم: ذيل شمعة الساعة تحت قاع اليوم السابق والإغلاق فوقه، والسهم صاعد (فوق إغلاق أمس)
     - تنبيه واحد باليوم لكل سهم لكل جهة | ENABLE_PDH1H / ENABLE_PDL1H = False يطفي المقاومة / الدعم
+    - مع (13): عقد بنفس شروط (12)، وما ينبه بدون عقد (DAILY_OPT / DAILY_REQUIRE_CONTRACT)
 
 (14) اتجاه السوق المتوقع - ناسداك مقابل سباكس على قمة وقاع اليوم السابق (فريم 15 دقيقة)
     - 🔴 هابط: ناسداك سحب قمة اليوم السابق وقفل تحتها، وسباكس ما سحب قمته
     - 🟢 صاعد: ناسداك سحب قاع اليوم السابق وقفل فوقه، وسباكس ما سحب قاعه
     - التنبيه: $SPX | $NDX ← الاتجاه ← تمركز القاما للمؤشرين | ENABLE_SMT = False يطفيه
+
+(17) سحب سيولة اليوم السابق + كسر فريم 15 دقيقة + عقد - أسهم القسم (13)
+    - سحب: شمعة 15 دقيقة ذيلها فوق قمة اليوم السابق (مقاومة) أو تحت قاعه (دعم)
+    - الكسر: شمعة 15 دقيقة تقفل تحت قاع شمعة السحب (هابط ← بوت) أو فوق قمتها (صاعد ← كول)
+    - الأهداف: الهبوط ← دعم يومي ثم أسبوعي | الصعود ← مقاومة يومية ثم أسبوعية | الوقف طرف ذيل السحب
+    - العقد: سترايك بين الدعم والمقاومة + شروط (12) + تمركز القاما (فيه أعلى تمركز)
+    - تنبيه واحد باليوم لكل سهم لكل جهة | ENABLE_SW15 = False يطفيه
+
+(18) قاما المؤشرات - سباكس SPX وناسداك 100 NDX بالصور
+    - نفس سكنر القاما (16): صورة السترايكات + سيولة الصانع، أقوى تمركز، جدار الكول/البوت، الانقلاب
+    - كل يوم (حتى الويكند) 8:30 الصبح و12:00 الظهر نيويورك + أول ما يشتغل البوت | لو عقود المؤشر ما جات → SPY / QQQ
+    - ENABLE_IDX_GAMMA = False يطفيه | python short_bot.py --idxgammatest / --idxgammanow [--send]
 
 (16) سكنر القاما - تمركز الصانع (منقول من gamma_scanner.py)
     - تقرير كل يوم سوق 8:30 الصبح نيويورك + تقرير أول ما يشتغل البوت (مرة باليوم)
@@ -101,6 +116,7 @@
   python short_bot.py --smttest     # يجرب اتجاه السوق ناسداك/سباكس (بدون نت)
   python short_bot.py --gammatest   # يجرب سكنر القاما (بدون نت)
   python short_bot.py --gammanow [--send] [NVDA AMD]   # تقرير القاما على بيانات حقيقية
+  python short_bot.py --sw15test    # يجرب (17) سحب اليوم السابق + كسر 15 دقيقة (بدون نت)
 """
 
 import gc
@@ -147,15 +163,13 @@ GAP_OVERNIGHT = bool(TIINGO_TOKEN)   # يتفعل لحاله لو حطيت ال�
 # ⭐ قائمتك الموحدة (قائمة المراقبة) - عليها سحب الأسبوع السابق 4 ساعات وسحب الجمعة/الاثنين
 TEST_ON_START = True             # True = يرسل رسالة اختبار كل ما البوت يشتغل | False = بدون
 ONE_LIST = False  # True = كل الأقسام على القائمة هذي | False = كل قسم يرجع لأسهمه القديمة
-WATCH_SYMBOLS = [   # قائمتك (20 نوفمبر 2026) - 58 سهم + QQQ + SPY + GLD
-    "NVDA", "CRM", "AVGO", "META", "TSLA", "SPCX", "AMD", "LITE", "AAPL", "RKLB",
-    "UNH", "MU", "LLY", "ADBE", "QCOM", "SHOP", "GOOGL", "GOOG", "MSFT", "MSTR",
-    "AMZN", "DDOG", "ACN", "GEV", "LRCX", "PLTR", "OKTA", "ORCL", "INTC", "CRDO",
-    "SNDK", "STX", "CRCL", "WDC", "SKHY", "CRWV", "CRWD", "MRVL", "ARM", "PANW",
-    "SNOW", "NOW", "DELL", "ABBV", "HAS", "KO", "LULU", "APH", "SNPS", "IBM",
-    "HD", "MRNA", "SMCI", "TEAM", "IREN", "RIOT", "TGT", "JNJ",
+WATCH_SYMBOLS = [   # قائمتك (29 نوفمبر 2026) - 24 سهم + QQQ + SPY
+    "NVDA", "AVGO", "META", "TSLA", "SPCX", "AMD", "LITE", "AAPL",
+    "UNH", "MU", "LLY", "GOOGL", "GOOG", "MSFT", "MSTR",
+    "AMZN", "PLTR", "ORCL",
+    "SNDK", "STX", "WDC", "SKHY", "CRWD", "DELL",
     # صناديق
-    "QQQ", "SPY", "GLD",
+    "QQQ", "SPY",
 ]
 # المؤشرات ما لها صفقات ولا بيانات في ألباكا، فتنشال من أقسام ألباكا (الخوارزميات، الزخم، الجلسة الليلية)
 INDEX_SYMBOLS = {"^GSPC", "^NDX"}
@@ -233,6 +247,32 @@ PD4H_WICK_ONLY = False # False = الإغلاق بس يرجع فوق الدعم 
 #   الأسهم: أسهم القسم (13) PD4H_SYMBOLS | تنبيه واحد باليوم لكل سهم | ينبه على شمعة السحب نفسها
 ENABLE_PDH1H = True              # المقاومة (هابط): True = شغال | False = مطفي
 ENABLE_PDL1H = True              # الدعم (صاعد): ذيل تحت قاع اليوم السابق وإغلاق فوقه، والسهم فوق إغلاق أمس
+
+# ---- العقد مع تنبيهات اليوم السابق (13) و(15) (29 نوفمبر 2026) ----
+#   نفس شروط (12): أكثر من 10 أيام، حجم فوق 500، عقود مفتوحة فوق 1000، دلتا فوق 0.12
+#   سحب الدعم ← كول | سحب المقاومة ← بوت | أقرب انتهاء وفيه الأرخص (أقل دلتا فوق الحد)
+DAILY_OPT = True                 # True = تنبيهات (13) و(15) معها عقد | False = بدون عقد مثل قبل
+DAILY_REQUIRE_CONTRACT = True    # True = ما ينبه إلا لو لقى عقد بالشروط | False = ينبه حتى بدون عقد
+
+# ---- (17) سحب سيولة اليوم السابق + كسر فريم 15 دقيقة + عقد (29 نوفمبر 2026) ----
+#   1) السحب: شمعة 15 دقيقة (من اليوم) ذيلها طلع فوق قمة اليوم السابق (مقاومة) أو نزل تحت قاعه (دعم)
+#      "شمعة السحب" = الشمعة اللي سوت أعلى قمة (أو أوطى قاع) بعد ما تعدّى المستوى
+#   2) الكسر = تحديد الاتجاه، أول ما يصير:
+#      🔴 هابط (بوت): شمعة 15 دقيقة تقفل تحت قاع شمعة السحب وتحت المقاومة
+#      🟢 صاعد (كول): شمعة 15 دقيقة تقفل فوق قمة شمعة السحب وفوق الدعم
+#   3) الأهداف: الهبوط ← دعم يومي (قاع أمس) ثم دعم أسبوعي (قاع الأسبوع السابق)
+#               الصعود ← مقاومة يومية (قمة أمس) ثم مقاومة أسبوعية (قمة الأسبوع السابق) | الوقف: طرف ذيل السحب
+#   4) العقد: سترايك بين الدعم والمقاومة (المستوى المسحوب والهدف الأول) + نفس شروط (12)
+#      (أكثر من 10 أيام، حجم فوق 500، عقود مفتوحة فوق 1000، دلتا فوق 0.12) + تمركز القاما
+#   المستويات من بري + ماركت + أفتر (4 الفجر - 8 بالليل نيويورك) بدون الليلي، نفس (13) و(15)
+#   تنبيه واحد باليوم لكل سهم لكل جهة | يفحص مع (13) كل PWL_EVERY_MIN دقايق
+ENABLE_SW15 = True               # True = شغال | False = مطفي
+SW15_SYMBOLS = list(PD4H_SYMBOLS)   # META AMZN NVDA MSFT GOOGL AMD MU AAPL TSLA
+SW15_CONFIRM_MAX_BARS = 8        # الكسر لازم يصير خلال كذا شمعة من شمعة السحب (8 = ساعتين)
+SW15_MAX_ALERT_DELAY_MIN = 30    # ما ينبه على كسر قفل من أكثر من كذا دقيقة
+SW15_STRIKE_BETWEEN = True       # True = سترايك العقد بين الدعم والمقاومة | False = أي سترايك بالشروط
+SW15_REQUIRE_CONTRACT = True     # True = ما ينبه إلا لو لقى عقد بالشروط | False = ينبه حتى بدون عقد
+SW15_MARKET_FILTER = False       # True = يمشي على فلتر اتجاه السوق (14) و SPY/QQQ | False = الكسر هو اللي يحدد الاتجاه
 
 # ---- (14) اتجاه السوق المتوقع: ناسداك مقابل سباكس على قمة وقاع اليوم السابق ----
 #   🔴 هابط: ناسداك سحب قمة اليوم السابق (ذيل فوقها) وقفلت الشمعة تحتها، وسباكس ما وصل قمة يومه السابق
@@ -313,8 +353,15 @@ TREND_FILTER_IFVG = False        # False = الفلتر على السحب بس،
 ENABLE_WKOPT = True              # True = شغال | False = مطفي (كل الأسهم ترجع على (1ك-2) بدون عقد)
 WKOPT_PUT_ONLY = False           # True = البوت بس (سحب المقاومة) | False = كول وبوت
                                  #   الكول (سحب الدعم) يرجع على (1ك-2) بدون عقد
-WKOPT_FRAME_MIN = 240            # فريم القسم: 240 = 4 ساعات (4-8، 8-12، 12-4، 4-8 نيويورك بدون الليلي) | 360 = 6 ساعات
-WKOPT_FRAME_TXT = f"فريم {WKOPT_FRAME_MIN // 60} ساعات"
+WKOPT_FRAME_MIN = 60             # فريم القسم: 60 = ساعة (4 الفجر - 8 بالليل نيويورك بدون الليلي) | 240 = 4 ساعات
+WKOPT_FRAME_TXT = "فريم ساعة" if WKOPT_FRAME_MIN == 60 else f"فريم {WKOPT_FRAME_MIN // 60} ساعات"
+WKOPT_ENTRY = True               # يكتب منطقة الدخول لو فيه أوردر بلوك أو CISD على نفس الفريم (ساعة)
+                                 #   الوقف بالتنبيه: طرف ذيل شمعة السحب (بدل المستوى نفسه)
+WKOPT_ENTRY_LOOKBACK = 6         # الأوردر بلوك: يدوّر لين كذا شمعة قبل شمعة السحب
+WKOPT_BREAK_CONFIRM = True       # التأكيد (29 نوفمبر 2026):
+                                 #   🟢 الدعم: شمعة بعد شمعة السحب تقفل فوق قمة شمعة السحب → كول
+                                 #   🔴 المقاومة: شمعة بعد شمعة السحب تقفل تحت قاع شمعة السحب → بوت
+                                 #   (إعادة الاختبار بدون كسر ما تكفي) | False = يرجع تأكيد SWEEP_CONFIRM القديم
 WKOPT_MIN_PRICE = 0              # سعر السهم من (0 = بدون حد) — الحين كل قائمة المراقبة
 WKOPT_MAX_PRICE = 0              # إلى (0 = بدون حد) — مثال: 100 و 350 يرجع النطاق القديم
 WKOPT_OPT_MIN_DTE = 10           # العقد أكثر من 10 أيام (يختار أقرب انتهاء بعدها)
@@ -324,11 +371,15 @@ WKOPT_OPT_MIN_OI = 1000          # العقود المفتوحة (الكمية �
 WKOPT_OPT_MIN_DELTA = 0.12       # الدلتا فوق 0.1200 (للبوت: القيمة المطلقة)
 WKOPT_REALERT = True             # True = لو رجع اختبر المستوى وسوى سحب ذيل ثاني = تنبيه ثاني (كل شمعة سحب جديدة)
                                  # False = تنبيه واحد بس لكل سهم بالأسبوع
-WKOPT_REQUIRE_CONTRACT = False   # True = ما ينبه إلا لو لقى عقد بالشروط | False = ينبه حتى بدون عقد
+WKOPT_REQUIRE_CONTRACT = True    # True = ما ينبه إلا لو لقى عقد بالشروط | False = ينبه حتى بدون عقد
 # ---- تمركز القاما للعقود مع تنبيه سحب السيولة (1ك-2) و (12) ----
 #   من سلسلة عقود ياهو (العقود المفتوحة + IV): قاما كل سترايك × العقود المفتوحة × 100 × السعر² × 1%
 #   الكول موجب والبوت سالب. يطلع: جدار الكول، جدار البوت، أعلى السترايكات، صافي القاما، ونقطة الانقلاب
 SWEEP_GAMMA = True               # True = يضيف تمركز القاما للتنبيه | False = بدون
+GAMMA_PHOTO = True               # صورة شارت القاما (نفس سكنر القاما) مع كل تنبيه فيه تمركز القاما | False = نص بس
+GAMMA_PHOTO_CACHE_MIN = 10       # صورة السهم تتخزن كذا دقيقة (لو جا له أكثر من تنبيه ورا بعض)
+GAMMA_FULL = True                # True = القاما بالتنبيه بنفس تقرير سكنر القاما (سيولة الصانع، أقوى تمركز، الجدران...)
+                                 # False = البلوك القصير القديم (🧲 تمركز القاما ...)
 GAMMA_MAX_DTE = 30               # الانتهاءات اللي تدخل بالحساب: من اليوم إلى كذا يوم
 GAMMA_MAX_EXPS = 4               # أقصى عدد انتهاءات (أقربها)
 GAMMA_RANGE_PCT = 20             # السترايكات بس اللي داخل ±كذا % من السعر
@@ -736,6 +787,8 @@ def send_telegram(text, kind=None, sym=None, photo=None, head=True):
     if ADD_DISCLAIMER and "ليست توصية" not in text:
         sep = "\n" if WATCH_CHECK_LINE and text.endswith(WATCH_CHECK_LINE) else "\n\n"
         text += sep + DISCLAIMER
+    if photo is None and GAMMA_PHOTO and sym and ("🧲 تمركز القاما" in text or "💰 سيولة الصانع" in text):
+        photo = gamma_photo(sym, _GAMMA_SPOT.get(sym))      # صورة القاما تطلع مع التنبيه
     log(text)
     if "ضع_" in TELEGRAM_TOKEN:
         return  # ما حطيت التوكن، يطبع بالشاشة بس
@@ -1423,7 +1476,7 @@ def check_pwh_1h(c1h, resistance, week_start, wick_only=False):
             "first_touch": bool(before.empty or before["High"].max() <= resistance)}
 
 
-def confirm_sweep(c, lvl, start, side, wick_only=False):
+def confirm_sweep(c, lvl, start, side, wick_only=False, break_only=False):
     """تأكيد سحب السيولة (SWEEP_CONFIRM): التنبيه ما يطلع على شمعة السحب نفسها، يطلع على شمعة التأكيد بعدها.
     الدعم (low): شمعة سحب ذيلها بس تحت الدعم (الافتتاح والإغلاق فوقه)، وبعدها شمعة:
         - تقفل فوق قمة شمعة السحب، أو
@@ -1453,13 +1506,18 @@ def confirm_sweep(c, lvl, start, side, wick_only=False):
                     return None                         # كسر قاع شمعة السحب أو قفل تحت الدعم
                 if kc > s_hi:
                     how = f"شمعة قفلت فوق قمة شمعة السحب ({kc:.2f} > {s_hi:.2f})"
+                elif break_only:
+                    pass                                # لازم إغلاق فوق القمة، الاختبار ما يكفي
                 elif kl <= lvl + tol:
                     how = (f"إعادة اختبار الدعم: نزلت لـ {kl:.2f} وما كسرت قاع شمعة السحب {s_lo:.2f}"
                            f" وقفلت فوق الدعم ({kc:.2f})")
             else:
                 if kh > s_hi or kc > lvl:
                     return None                         # كسر قمة شمعة السحب أو قفل فوق المقاومة
-                if kh >= lvl - tol:
+                if break_only:
+                    if kc < s_lo:
+                        how = f"شمعة قفلت تحت قاع شمعة السحب ({kc:.2f} < {s_lo:.2f})"
+                elif kh >= lvl - tol:
                     how = (f"إعادة اختبار المقاومة: طلعت لـ {kh:.2f} وما كسرت قمة شمعة السحب {s_hi:.2f}"
                            f" وقفلت تحت المقاومة ({kc:.2f})")
             if how:
@@ -1473,8 +1531,11 @@ def confirm_sweep(c, lvl, start, side, wick_only=False):
     return None
 
 
-def sweep_check(side, wick_only=False):
-    """الدالة اللي تفحص السحب لكل جهة: مع التأكيد (SWEEP_CONFIRM) أو شمعة السحب لحالها مثل قبل."""
+def sweep_check(side, wick_only=False, break_only=False):
+    """الدالة اللي تفحص السحب لكل جهة: مع التأكيد (SWEEP_CONFIRM) أو شمعة السحب لحالها مثل قبل.
+    break_only=True: التأكيد بالكسر بس (إغلاق فوق قمة شمعة السحب / تحت قاعها)."""
+    if break_only:
+        return lambda c, lvl, start, wick_only=wick_only: confirm_sweep(c, lvl, start, side, wick_only, True)
     if SWEEP_CONFIRM:
         return lambda c, lvl, start, wick_only=wick_only: confirm_sweep(c, lvl, start, side, wick_only)
     return check_pwl_1h if side == "low" else check_pwh_1h
@@ -1488,7 +1549,7 @@ def _sweep_time_line(r):
     return f"\n{r['confirm_txt']}\nشمعة السحب: {t0:%Y-%m-%d %H:%M} (توقيتك)"
 
 
-def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=False):
+def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=False, stop_wick=False):
     t1 = pd.Timestamp(r["start"]).tz_convert(LOCAL_TZ)
     color = "خضراء 🟢" if r["close"] > r["open"] else "حمراء 🔴"
     if side == "low":
@@ -1510,10 +1571,12 @@ def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=Fals
     if trade:
         if side == "low":
             trade_lines = (f"\n📈 الاتجاه المتوقع: كول (صعود)"
-                           f"\n🛑 الوقف: الدعم {lvl:.2f}")
+                           + (f"\n🛑 الوقف: تحت قاع شمعة السحب {r['low']:.2f}" if stop_wick
+                              else f"\n🛑 الوقف: الدعم {lvl:.2f}"))
         else:
             trade_lines = (f"\n📉 الاتجاه المتوقع: بوت (هبوط)"
-                           f"\n🛑 الوقف: المقاومة {lvl:.2f}")
+                           + (f"\n🛑 الوقف: فوق قمة شمعة السحب {r['high']:.2f}" if stop_wick
+                              else f"\n🛑 الوقف: المقاومة {lvl:.2f}"))
     return (f"{head}\nالسهم: ${t}\n{lvl_line}\n{wick}\n{close}\n{note}"
             f"{trade_lines}{_sweep_time_line(r)}\n"
             f"{'وقت شمعة التأكيد' if r.get('sweep_start') is not None else 'وقت الشمعة'}: "
@@ -1529,7 +1592,7 @@ def scan_pwl_4h(symbols, sent):
         checks4h.append(("low", "pwl4h", sweep_check("low", PW4H_WICK_ONLY), ENABLE_PWL_4H))
     if ENABLE_PWH_4H or ENABLE_WKOPT:
         checks4h.append(("high", "pwh4h", sweep_check("high", PW4H_WICK_ONLY), ENABLE_PWH_4H))
-    if not checks4h and not ENABLE_PD4H and not ENABLE_PDH1H and not ENABLE_PDL1H:
+    if not checks4h and not ENABLE_PD4H and not ENABLE_PDH1H and not ENABLE_PDL1H and not ENABLE_SW15:
         return
     hits = 0
     for t, df in download_batches(symbols, 100, period="15d", interval=f"{GAP_BASE_MIN}m",
@@ -1548,6 +1611,11 @@ def scan_pwl_4h(symbols, sent):
                     hits += pdh1h_check(t, df, now, sent)
                 except Exception as e:
                     log(f"سحب مقاومة أمس (ساعة): {t}: خطأ - {e}")
+            if ENABLE_SW15 and t in SW15_SYMBOLS:   # (17) سحب اليوم السابق + كسر 15 دقيقة + عقد
+                try:
+                    hits += sw15_check(t, df, now, sent)
+                except Exception as e:
+                    log(f"سحب اليوم السابق + كسر 15د: {t}: خطأ - {e}")
             if t not in WATCH_SYMBOLS:              # سهم من قائمة (13) بس: باقي الأقسام ما تفحصه
                 continue
             # مستويات الأسبوع السابق من البري + الماركت + الأفتر (بدون الليلي)
@@ -1556,7 +1624,7 @@ def scan_pwl_4h(symbols, sent):
                 continue
             # overnight=False: شموع 4-8، 8-12، 12-4، 4-8 (بري + ماركت + أفتر) بدون الليلي
             c4h = only_closed(to_frame(df, 240, overnight=False), df.index.max(), now)
-            # (12) فريم 6 ساعات (WKOPT_FRAME_MIN): 4-10، 10-4، 4-8 نيويورك بدون الليلي
+            # (12) فريم WKOPT_FRAME_MIN (ساعة): 4 الفجر - 8 بالليل نيويورك بدون الليلي
             cwk = (only_closed(to_frame(df, WKOPT_FRAME_MIN, overnight=False), df.index.max(), now)
                    if ENABLE_WKOPT else c4h)
             spot = float(df["Close"].iloc[-1])
@@ -1569,7 +1637,8 @@ def scan_pwl_4h(symbols, sent):
                 lvl, lvl_day = lv4[side]
                 # ---- (12) الأسهم من 100$ إلى 350$: تنبيه واحد بالأسبوع + العقد (البوت بس لو WKOPT_PUT_ONLY) ----
                 if wkopt_in_range(spot) and (side == "high" or not WKOPT_PUT_ONLY):
-                    r = fn(cwk, lvl, wk0, wick_only=PW4H_WICK_ONLY)
+                    wfn = sweep_check(side, PW4H_WICK_ONLY, True) if WKOPT_BREAK_CONFIRM else fn
+                    r = wfn(cwk, lvl, wk0, wick_only=PW4H_WICK_ONLY)
                     if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > PWL_MAX_ALERT_DELAY_MIN:
                         continue
                     if WKOPT_REALERT:
@@ -1588,13 +1657,19 @@ def scan_pwl_4h(symbols, sent):
                             opt = wkopt_pick_option(t, r["close"], put)
                     except Exception as e:
                         log(f"سحب أسبوعي + عقد: {t}: العقد: {e}")
-                    if opt is None and WKOPT_REQUIRE_CONTRACT:
+                    if opt is None and WKOPT_REQUIRE_CONTRACT and t not in INDEX_SYMBOLS:
                         log(f"سحب أسبوعي + عقد: {t}: فيه سحب {'مقاومة' if put else 'دعم'} بس ما فيه عقد بالشروط")
                         continue
                     sent.add(key)
                     _append_line(GAP_SENT_FILE, key)
                     hits += 1
-                    send_telegram(with_gamma(wkopt_message(t, side, lvl, lvl_day, r, opt, nth), t, r["close"]),
+                    ent = None
+                    if WKOPT_ENTRY:
+                        try:
+                            ent = wkopt_entry(cwk[cwk.index >= wk0], r, side)
+                        except Exception as e:
+                            log(f"سحب أسبوعي: {t}: أفضل دخول: {e}")
+                    send_telegram(with_gamma(wkopt_message(t, side, lvl, lvl_day, r, opt, nth, ent), t, r["close"]),
                                   kind="sweep", sym=t)
                     if WKOPT_REALERT:
                         continue
@@ -1798,6 +1873,48 @@ def _pd4h_message(t, side, lvl, r, pd_lv, pw_lv):
             + "\n".join(levels) + f"\n\n{trade}")
 
 
+def contract_lines(t, put, opt, spot):
+    """سطور العقد للتنبيه (نفس شكل (12)) + سطر الشروط."""
+    kind = "بوت" if put else "كول"
+    if not opt:
+        L = [f"📄 العقد: ما لقيت {kind} بالشروط"]
+    else:
+        c, vol, oi = opt
+        exp, k, delta, bid, ask, sym, iv, gamma = c[:8]
+        days = (exp - pd.Timestamp.now(tz=NY).date()).days
+        mid = (bid + ask) / 2 if bid else ask
+        g_src = ""
+        if not gamma:                                   # المصدر ما أعطاها (ياهو) → بلاك شولز
+            gamma = _bs_gamma(float(spot), k, _opt_years(exp), iv) or None
+            g_src = " (محسوبة)" if gamma else ""
+        L = [f"📄 العقد: {t} {kind} {k:g} — انتهاء {exp:%Y-%m-%d} ({days} يوم)",
+             f"السعر الحين: {mid:.2f}$ (العقد كامل {mid * 100:,.0f}$) | بيد {bid or 0:.2f} / أسك {ask:.2f}",
+             f"الدلتا: {delta:.4f}" + (f" | IV: {iv * 100:.0f}%" if iv else "")]
+        if gamma:
+            L.append(f"القاما: {gamma:.4f}{g_src} — كل 1$ حركة بالسهم تغيّر الدلتا "
+                     f"{gamma:.4f} (≈ {gamma * 100:.2f} دلتا للعقد كامل)")
+        L.append(f"حجم التداول: {int(vol):,} | العقود المفتوحة: {int(oi):,}")
+    L.append(f"(شروط العقد: أكثر من {WKOPT_OPT_MIN_DTE} أيام، حجم فوق {WKOPT_OPT_MIN_VOLUME}، "
+             f"عقود مفتوحة فوق {WKOPT_OPT_MIN_OI:,}، دلتا فوق {WKOPT_OPT_MIN_DELTA:.4f})")
+    return "\n".join(L)
+
+
+def daily_contract(t, side, spot, label):
+    """العقد لتنبيهات اليوم السابق. يرجع (نص العقد أو ""، مسموح يرسل؟)."""
+    if not DAILY_OPT or t in INDEX_SYMBOLS:
+        return "", True
+    put = side == "high"
+    opt = None
+    try:
+        opt = wkopt_pick_option(t, spot, put)
+    except Exception as e:
+        log(f"{label}: {t}: العقد: {e}")
+    if opt is None and DAILY_REQUIRE_CONTRACT:
+        log(f"{label}: {t}: فيه سحب {'مقاومة' if put else 'دعم'} بس ما فيه عقد بالشروط")
+        return "", False
+    return "\n\n" + contract_lines(t, put, opt, spot), True
+
+
 def pd4h_check(t, df, now, sent):
     """يفحص سهم واحد (df = شموع 15 دقيقة نيويورك) ويرسل التنبيه لو تحقق. يرجع عدد التنبيهات."""
     day0 = now.normalize()
@@ -1817,10 +1934,13 @@ def pd4h_check(t, df, now, sent):
         key = f"{t}-pd4h-{side}-w{_week_start(now):%Y%m%d}"   # تنبيه واحد بالأسبوع لكل جهة (دعم / مقاومة)
         if key in sent:
             continue
+        opt_txt, ok = daily_contract(t, side, r["close"], "سحب اليوم السابق (4 ساعات)")
+        if not ok:
+            continue
         sent.add(key)
         _append_line(GAP_SENT_FILE, key)
         hits += 1
-        send_telegram(with_gamma(_pd4h_message(t, side, lvl, r, pd_lv, pw_lv), t, r["close"])
+        send_telegram(with_gamma(_pd4h_message(t, side, lvl, r, pd_lv, pw_lv) + opt_txt, t, r["close"])
                       + "\n\n" + PD4H_CHECK_LINE, kind="sweep", sym=t)
     return hits
 
@@ -1882,9 +2002,12 @@ def pdh1h_check(t, df, now, sent):
         key = f"{t}-pd{'h' if side == 'high' else 'l'}1h-{day0:%Y%m%d}"   # تنبيه واحد باليوم لكل سهم لكل جهة
         if key in sent:
             continue
+        opt_txt, ok = daily_contract(t, side, r["close"], "سحب اليوم السابق (ساعة)")
+        if not ok:
+            continue
         sent.add(key)
         _append_line(GAP_SENT_FILE, key)
-        msg = with_gamma(_pdh1h_message(t, side, lvl, lvl_day, pdc, r), t, r["close"])
+        msg = with_gamma(_pdh1h_message(t, side, lvl, lvl_day, pdc, r) + opt_txt, t, r["close"])
         if WATCH_CHECK_LINE:
             msg += "\n\n" + WATCH_CHECK_LINE
         send_telegram(msg, kind="sweep", sym=t, head=WATCH_HEAD)
@@ -1907,6 +2030,8 @@ def pdh1h_self_test():
     saved = (with_gamma, send_telegram)
     with_gamma = lambda m, t, s: m
     send_telegram = lambda m, **k: got.append(m)
+    global DAILY_OPT
+    opt_saved, DAILY_OPT = DAILY_OPT, False             # بدون نت: بدون عقد
     trend_saved = dict(_TREND)
     _TREND.update(at=time.time() + 10 ** 6, side=None)   # بدون فلتر SPY/QQQ (بدون نت)
     try:
@@ -1945,6 +2070,245 @@ def pdh1h_self_test():
         print("PDH1H TEST OK")
     finally:
         with_gamma, send_telegram = saved
+        DAILY_OPT = opt_saved
+        _TREND.update(trend_saved)
+
+
+# ================== (17) سحب سيولة اليوم السابق + كسر فريم 15 دقيقة + عقد ==================
+def sw15_find(c, level, side):
+    """c = شموع 15 دقيقة المقفلة لليوم (بالترتيب، فيها end).
+    side="high": سحب المقاومة ثم إغلاق تحت قاع شمعة السحب وتحت المقاومة → هابط.
+    side="low": سحب الدعم ثم إغلاق فوق قمة شمعة السحب وفوق الدعم → صاعد.
+    يرجع أول كسر بعد السحب أو None."""
+    o, h, l, cl = (c[k].astype(float).tolist() for k in OHLC)
+    e = None                                           # شمعة السحب (الأطرف بعد التعدّي)
+    for j in range(len(cl)):
+        if side == "high":
+            brk = e is not None and cl[j] < l[e] and cl[j] < level
+            new = h[j] > level and (e is None or h[j] >= h[e])
+        else:
+            brk = e is not None and cl[j] > h[e] and cl[j] > level
+            new = l[j] < level and (e is None or l[j] <= l[e])
+        if brk:
+            ext = h[e] if side == "high" else l[e]
+            return {"sweep_start": c.index[e], "ext": ext, "sw_high": h[e], "sw_low": l[e],
+                    "depth": abs(ext - level) / level * 100,
+                    "start": c.index[j], "end": c["end"].iloc[j], "open": o[j], "close": cl[j]}
+        if new:
+            e = j
+        elif e is not None and j - e >= SW15_CONFIRM_MAX_BARS:
+            e = None                                   # طوّل وما كسر: ندوّر على سحب جديد
+    return None
+
+
+def sw15_targets(side, pd_lv, pw_lv, entry):
+    """الهبوط: دعم يومي ثم أسبوعي | الصعود: مقاومة يومية ثم أسبوعية (اللي باقي قدام السعر بس)."""
+    if side == "high":
+        cands = [("دعم يومي (قاع اليوم السابق)", pd_lv["low"][0])]
+        if pw_lv:
+            cands.append(("دعم أسبوعي (قاع الأسبوع السابق)", pw_lv["low"][0]))
+        out = sorted((x for x in cands if x[1] < entry), key=lambda x: -x[1])
+    else:
+        cands = [("مقاومة يومية (قمة اليوم السابق)", pd_lv["high"][0])]
+        if pw_lv:
+            cands.append(("مقاومة أسبوعية (قمة الأسبوع السابق)", pw_lv["high"][0]))
+        out = sorted((x for x in cands if x[1] > entry), key=lambda x: x[1])
+    res = []
+    for name, px in out:                               # نفس المستوى مرتين (اليومي = الأسبوعي) ينكتب مرة
+        if not res or abs(px - res[-1][1]) > entry * 0.001:
+            res.append((name, px))
+    return res
+
+
+def sw15_pick_option(t, spot, put, k_lo, k_hi):
+    """نفس شروط (12)، والسترايك بين k_lo و k_hi (لو SW15_STRIKE_BETWEEN).
+    أقرب انتهاء فيه عقد بالشروط، وفيه الأرخص (أقل دلتا فوق الحد). يرجع (العقد، الحجم، المفتوحة) أو None."""
+    today = pd.Timestamp.now(tz=NY).date()
+    d1 = today + timedelta(days=WKOPT_OPT_MIN_DTE + 1)
+    d2 = today + timedelta(days=WKOPT_OPT_MAX_DTE)
+    ok = []
+    for x in _pdr1h_option_rows(t, put, spot, d1, d2):
+        exp, k, delta, bid, ask = x[:5]
+        if delta is None or abs(delta) <= WKOPT_OPT_MIN_DELTA or not ask:
+            continue
+        if (x[8] or 0) <= WKOPT_OPT_MIN_VOLUME or (exp - today).days <= WKOPT_OPT_MIN_DTE:
+            continue
+        if SW15_STRIKE_BETWEEN and not (k_lo <= k <= k_hi):
+            continue
+        ok.append(x)
+    for exp in sorted({x[0] for x in ok}):
+        for x in sorted((x for x in ok if x[0] == exp), key=lambda x: abs(x[2])):
+            oi = _opt_open_interest(t, x) or 0
+            if oi > WKOPT_OPT_MIN_OI:
+                return x, x[8], oi
+    return None
+
+
+def sw15_message(t, side, lvl, lvl_day, r, targets, opt):
+    put = side == "high"
+    kind = "بوت" if put else "كول"
+    entry = r["close"]
+    t0 = pd.Timestamp(r["sweep_start"]).tz_convert(LOCAL_TZ)
+    t1 = pd.Timestamp(r["end"]).tz_convert(LOCAL_TZ)
+    color = "خضراء 🟢" if r["close"] > r["open"] else "حمراء 🔴"
+    if put:
+        L = ["🔴 سحب سيولة مقاومة اليوم السابق + كسر — فريم 15 دقيقة — بوت",
+             f"السهم: ${t}",
+             f"المقاومة (قمة اليوم السابق): {lvl:.2f}  (يوم {lvl_day:%m-%d})",
+             f"ذيل السحب طلع لـ {r['ext']:.2f}  (+{r['depth']:.2f}% فوق المقاومة)",
+             f"شمعة السحب: {t0:%H:%M} (توقيتك) | قاعها {r['sw_low']:.2f}",
+             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} تحت قاع شمعة السحب وتحت المقاومة | الشمعة {color}",
+             "📉 الاتجاه المتوقع: بوت (هبوط)",
+             f"🛑 الوقف: قمة السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
+    else:
+        L = ["🟢 سحب سيولة دعم اليوم السابق + كسر — فريم 15 دقيقة — كول",
+             f"السهم: ${t}",
+             f"الدعم (قاع اليوم السابق): {lvl:.2f}  (يوم {lvl_day:%m-%d})",
+             f"ذيل السحب نزل لـ {r['ext']:.2f}  (-{r['depth']:.2f}% تحت الدعم)",
+             f"شمعة السحب: {t0:%H:%M} (توقيتك) | قمتها {r['sw_high']:.2f}",
+             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} فوق قمة شمعة السحب وفوق الدعم | الشمعة {color}",
+             "📈 الاتجاه المتوقع: كول (صعود)",
+             f"🛑 الوقف: قاع السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
+    risk = abs(entry - r["ext"])
+    for i, (name, px) in enumerate(targets, 1):
+        L.append(f"🎯 الهدف {i}: {name} {px:.2f}  ({(px / entry - 1) * 100:+.2f}%"
+                 + (f" | {abs(px - entry) / risk:.1f}R" if risk > 0 else "") + ")")
+    if not targets:
+        L.append("🎯 الأهداف: السعر تعدّى الدعم والمقاومة اليومية والأسبوعية")
+    L += [f"وقت الكسر: {t1:%Y-%m-%d %H:%M} (توقيتك)", ""]
+    if opt:
+        c, vol, oi = opt
+        exp, k, delta, bid, ask, sym, iv, gamma = c[:8]
+        days = (exp - pd.Timestamp.now(tz=NY).date()).days
+        mid = (bid + ask) / 2 if bid else ask
+        g_src = ""
+        if not gamma:                                   # المصدر ما أعطاها (ياهو) → بلاك شولز
+            gamma = _bs_gamma(entry, k, _opt_years(exp), iv) or None
+            g_src = " (محسوبة)" if gamma else ""
+        L += [f"📄 العقد: {t} {kind} {k:g} — انتهاء {exp:%Y-%m-%d} ({days} يوم)",
+              f"السعر الحين: {mid:.2f}$ (العقد كامل {mid * 100:,.0f}$) | بيد {bid or 0:.2f} / أسك {ask:.2f}",
+              f"الدلتا: {delta:.4f}" + (f" | IV: {iv * 100:.0f}%" if iv else "")]
+        if gamma:
+            L.append(f"القاما: {gamma:.4f}{g_src} — كل 1$ حركة بالسهم تغيّر الدلتا "
+                     f"{gamma:.4f} (≈ {gamma * 100:.2f} دلتا للعقد كامل)")
+        L.append(f"حجم التداول: {int(vol):,} | العقود المفتوحة: {int(oi):,}")
+    else:
+        L.append(f"📄 العقد: ما لقيت {kind} بالشروط")
+    L.append(f"(شروط العقد: {'سترايك بين الدعم والمقاومة، ' if SW15_STRIKE_BETWEEN else ''}"
+             f"أكثر من {WKOPT_OPT_MIN_DTE} أيام، حجم فوق {WKOPT_OPT_MIN_VOLUME}، "
+             f"عقود مفتوحة فوق {WKOPT_OPT_MIN_OI:,}، دلتا فوق {WKOPT_OPT_MIN_DELTA:.4f})")
+    L += ["", WKOPT_CHECK_LINE, "", "⚠️ محتوى تعليمي — تداول وهمي، ليست توصية للشراء."]
+    return "\n".join(L)
+
+
+def sw15_check(t, df, now, sent):
+    """(17) يفحص سهم واحد (df = شموع 15 دقيقة نيويورك). يرجع عدد التنبيهات."""
+    day0 = now.normalize()
+    pd_lv = prev_day_ext_levels(df, day0)
+    if not pd_lv:
+        return 0
+    pw_lv = prev_week_ext_levels(df, _week_start(now))
+    c = only_closed(to_frame(df, GAP_BASE_MIN, overnight=False), df.index.max(), now)
+    c = c[c.index >= day0]
+    if len(c) < 2:
+        return 0
+    hits = 0
+    for side in ("high", "low"):
+        key = f"{t}-sw15-{side}-{day0:%Y%m%d}"          # تنبيه واحد باليوم لكل سهم لكل جهة
+        if key in sent:
+            continue
+        lvl, lvl_day = pd_lv[side]
+        r = sw15_find(c, lvl, side)
+        if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > SW15_MAX_ALERT_DELAY_MIN:
+            continue
+        if SW15_MARKET_FILTER and market_blocks(side, now):
+            continue
+        put = side == "high"
+        entry = r["close"]
+        targets = sw15_targets(side, pd_lv, pw_lv, entry)
+        first = targets[0][1] if targets else pd_lv["low" if put else "high"][0]
+        k_lo, k_hi = (min(first, lvl), lvl) if put else (lvl, max(first, lvl))
+        opt = None
+        try:
+            opt = sw15_pick_option(t, entry, put, k_lo, k_hi)
+        except Exception as e:
+            log(f"سحب اليوم السابق + كسر 15د: {t}: العقد: {e}")
+        if opt is None and SW15_REQUIRE_CONTRACT:
+            log(f"سحب اليوم السابق + كسر 15د: {t}: فيه كسر {'هابط' if put else 'صاعد'} بس ما فيه عقد بالشروط")
+            continue
+        sent.add(key)
+        _append_line(GAP_SENT_FILE, key)
+        send_telegram(with_gamma(sw15_message(t, side, lvl, lvl_day, r, targets, opt), t, entry),
+                      kind="sweep", sym=t)
+        hits += 1
+    return hits
+
+
+def sw15_self_test():
+    """python short_bot.py --sw15test — يجرب (17) بدون نت."""
+    global with_gamma, send_telegram, sw15_pick_option
+    ny = ZoneInfo(NY)
+    m15 = pd.date_range("2026-11-16 04:00", "2026-11-27 19:45", freq="15min", tz=ny)
+    m15 = m15[(m15.hour >= 4) & (m15.hour < 20) & (m15.weekday < 5)]
+    base = pd.DataFrame({"Open": 255.0, "High": 255.5, "Low": 254.5, "Close": 255.0}, index=m15)
+    base.loc[pd.Timestamp("2026-11-18 11:00", tz=ny), ["High", "Low"]] = [266.0, 245.0]   # الأسبوع السابق
+    base.loc[pd.Timestamp("2026-11-26 11:00", tz=ny), "High"] = 259.91                    # قمة أمس
+    base.loc[pd.Timestamp("2026-11-26 14:00", tz=ny), "Low"] = 250.0                      # قاع أمس
+    day = pd.Timestamp("2026-11-27", tz=ny)
+    # اليوم: سحب المقاومة 10:30 (ذيل لـ 262 وقاع الشمعة 257) ثم شمعة 11:00 تقفل 256 تحت قاعها
+    bars = {"09:45": (258, 259, 257.5, 258.5), "10:00": (258.5, 259.5, 258, 259),
+            "10:15": (259, 259.8, 258.5, 259.2), "10:30": (259.2, 262.0, 257.0, 258.0),
+            "10:45": (258, 259, 257.2, 257.5), "11:00": (257.5, 257.8, 255.5, 256.0)}
+    df = base.copy()
+    for hm, v in bars.items():
+        df.loc[pd.Timestamp(f"2026-11-27 {hm}", tz=ny), OHLC] = v
+    df = df[df.index < pd.Timestamp("2026-11-27 11:15", tz=ny)]
+    now = pd.Timestamp("2026-11-27 11:16", tz=ny)
+    got = []
+    saved = (with_gamma, send_telegram, sw15_pick_option)
+    with_gamma = lambda m, t, s: m.replace("\n\n" + WKOPT_CHECK_LINE,
+                                           "\n\n🧲 تمركز القاما ...\nأعلى تمركز: 260 | 255 | 250\n\n" + WKOPT_CHECK_LINE)
+    send_telegram = lambda m, **k: got.append(m)
+    exp = (pd.Timestamp.now(tz=NY) + pd.Timedelta(days=19)).date()
+    picked = []
+
+    def fake_pick(t, spot, put, k_lo, k_hi):
+        picked.append((put, k_lo, k_hi))
+        return ((exp, 252.5, -0.2310, 2.10, 2.20, "TEST", 0.38, 0.021, 1840, "test"), 1840, 6250)
+    sw15_pick_option = fake_pick
+    trend_saved = dict(_TREND)
+    _TREND.update(at=time.time() + 10 ** 6, side=None)
+    try:
+        assert sw15_check("AMZN", df, now, set()) == 1, "ما نبه"
+        assert picked[0] == (True, 250.0, 259.91), picked
+        msg = got[0]
+        assert "قمة السحب 262.00" in msg and "250.00" in msg and "245.00" in msg and "أعلى تمركز" in msg
+        print("✅ سحب قمة أمس 259.91 (ذيل 262) ثم إغلاق 256 تحت قاع شمعة السحب 257 = بوت")
+        print("✅ العقد: سترايك بين الدعم 250 والمقاومة 259.91")
+        print(msg + "\n")
+        assert sw15_check("AMZN", df, now, {"AMZN-sw15-high-20261127"}) == 0
+        print("✅ تنبيه واحد باليوم")
+        nb = df.copy(); nb.loc[pd.Timestamp("2026-11-27 11:00", tz=ny), "Close"] = 257.4
+        assert sw15_check("AMZN", nb, now, set()) == 0
+        print("✅ ما قفل تحت قاع شمعة السحب = ما فيه تنبيه")
+        late = pd.Timestamp("2026-11-27 12:00", tz=ny)
+        assert sw15_check("AMZN", df, late, set()) == 0
+        print("✅ كسر قديم (أكثر من 30 دقيقة) = ما فيه تنبيه")
+        # الدعم: سحب قاع أمس 250 (ذيل 248) ثم إغلاق فوق قمة شمعة السحب
+        up = base.copy()
+        for hm, v in {"09:45": (252, 252.5, 251, 251.5), "10:00": (251.5, 251.8, 250.5, 251),
+                      "10:15": (251, 251.2, 248.0, 250.4), "10:30": (250.4, 252.6, 250.2, 252.3)}.items():
+            up.loc[pd.Timestamp(f"2026-11-27 {hm}", tz=ny), OHLC] = v
+        up = up[up.index < pd.Timestamp("2026-11-27 10:45", tz=ny)]
+        got.clear(); picked.clear()
+        assert sw15_check("AMZN", up, pd.Timestamp("2026-11-27 10:46", tz=ny), set()) == 1, "الدعم ما نبه"
+        assert picked[0] == (False, 250.0, 259.91), picked
+        assert "مقاومة يومية" in got[0] and "مقاومة أسبوعية" in got[0]
+        print("✅ سحب قاع أمس 250 (ذيل 248) ثم إغلاق 252.3 فوق قمة شمعة السحب = كول، الأهداف 259.91 ثم 266")
+        print(got[0])
+        print("SW15 TEST OK")
+    finally:
+        with_gamma, send_telegram, sw15_pick_option = saved
         _TREND.update(trend_saved)
 
 
@@ -2585,14 +2949,94 @@ def wkopt_pick_option(t, spot, put):
     return None
 
 
-def wkopt_message(t, side, lvl, lvl_day, r, opt, nth=1):
+def wkopt_entry(c, r, side):
+    """أفضل دخول للسحب الأسبوعي من شموع نفس الفريم (c، فيها شمعة السحب وشمعة التأكيد):
+    🟦 الأوردر بلوك (كول): آخر شمعة حمراء قبل الكسر (من شمعة السحب أو قبلها بشوي) — المنطقة قاعها ← قمتها
+       (بوت): آخر شمعة خضراء قبل الكسر — المنطقة قاعها ← قمتها | الدخول عند نصها (50%)
+    🔀 CISD (كول): الشموع الحمراء المتتالية اللي نزلت للقاع، مستواه = افتتاح أولها، ويتأكد لو شمعة قفلت فوقه
+       (بوت): الشموع الخضراء المتتالية اللي طلعت للقمة، مستواه = افتتاح أولها، ويتأكد لو شمعة قفلت تحته
+    يرجع {"ob": (قاع، قمة، الوقت)|None, "cisd": (المستوى، الوقت)|None, "zone": (من، إلى، المصدر، السعر داخلها؟)}."""
+    try:
+        idx = list(c.index)
+        si, ji = idx.index(r["sweep_start"]), idx.index(r["start"])
+    except (KeyError, ValueError):
+        return None
+    o, h, l, cl = (c[k].astype(float).tolist() for k in OHLC)
+    bull = side == "low"
+    stop = r["low"] if bull else r["high"]
+    px = float(r.get("confirm_close", cl[ji]))
+    against = (lambda k: cl[k] < o[k]) if bull else (lambda k: cl[k] > o[k])   # شمعة عكس الاتجاه
+    out = {"ob": None, "cisd": None, "zone": None}
+    # الأوردر بلوك
+    for k in range(ji - 1, max(-1, si - WKOPT_ENTRY_LOOKBACK - 1), -1):
+        if against(k):
+            out["ob"] = (l[k], h[k], c.index[k])
+            break
+    # CISD: سلسلة الشموع العكسية اللي وصلت لطرف السحب (تنتهي عند شمعة السحب أو قبلها بوحدة)
+    e = si if against(si) else (si - 1 if si > 0 and against(si - 1) else None)
+    if e is not None:
+        f = e
+        while f > 0 and against(f - 1):
+            f -= 1
+        lvl = o[f]
+        ok = any((cl[k] > lvl) if bull else (cl[k] < lvl) for k in range(e + 1, ji + 1))
+        if ok:
+            out["cisd"] = (lvl, c.index[f])
+    # منطقة الدخول: الأوردر بلوك (قاعه ← قمته)، ولو ما فيه: من مستوى CISD لطرف جسم شمعة السحب
+    #   (الكول: أعلى الجسم | البوت: أسفل الجسم). ما تتعدى الوقف.
+    if out["ob"]:
+        lo, hi = out["ob"][0], out["ob"][1]
+        src = "الأوردر بلوك"
+        if out["cisd"] and lo <= out["cisd"][0] <= hi:
+            src += " + CISD داخله"
+    elif out["cisd"]:
+        body = max(o[si], cl[si]) if bull else min(o[si], cl[si])
+        lo, hi = sorted((out["cisd"][0], body))
+        src = "CISD ← جسم شمعة السحب"
+    else:
+        return None
+    if bull:
+        lo = max(lo, stop)
+    else:
+        hi = min(hi, stop)
+    inside = lo <= px <= hi
+    out["zone"] = (lo, hi, src, inside)
+    return out if (out["ob"] or out["cisd"]) else None
+
+
+def _entry_lines(ent, side, r, opt=None):
+    bull = side == "low"
+    stop = r["low"] if bull else r["high"]
+    L = []
+    if ent.get("zone"):
+        lo, hi, src, inside = ent["zone"]
+        mid = (lo + hi) / 2
+        L.append(f"🎯 منطقة الدخول: {lo:.2f} ← {hi:.2f} ({src})"
+                 + (" — السعر داخلها الحين" if inside else ""))
+        L.append(f"   أفضل دخول بالنص {mid:.2f} | الوقف {stop:.2f} ({abs(mid - stop) / mid * 100:.2f}% من النص)")
+    if ent.get("ob"):
+        lo, hi, ts = ent["ob"]
+        L.append(f"🟦 الأوردر بلوك {'الصاعد' if bull else 'الهابط'} ({WKOPT_FRAME_TXT}): {lo:.2f} ← {hi:.2f} | "
+                 f"النص {(lo + hi) / 2:.2f} | شمعة {pd.Timestamp(ts).tz_convert(LOCAL_TZ):%m-%d %H:%M} (توقيتك)")
+    if ent.get("cisd"):
+        lv, ts = ent["cisd"]
+        L.append(f"🔀 CISD {'صاعد' if bull else 'هابط'}: {lv:.2f} (افتتاح أول شمعة "
+                 f"{'بالنزول' if bull else 'بالصعود'} {pd.Timestamp(ts).tz_convert(LOCAL_TZ):%m-%d %H:%M}) — "
+                 f"انكسر بإغلاق {'فوقه' if bull else 'تحته'}")
+    return L
+
+
+def wkopt_message(t, side, lvl, lvl_day, r, opt, nth=1, entry=None):
     put = side == "high"
     kind = "بوت" if put else "كول"
     head = ("🔴 سحب سيولة — مقاومة الأسبوع السابق (ذيل الشمعة) — بوت" if put
             else "🟢 سحب سيولة — دعم الأسبوع السابق (ذيل الشمعة) — كول")
     if nth > 1:
         head = f"🔁 إعادة اختبار — السحب رقم {nth} هالأسبوع\n" + head
-    lines = [head,_pwl_message(t, side, lvl, lvl_day, r, frame=WKOPT_FRAME_TXT, trade=True), ""]
+    lines = [head, _pwl_message(t, side, lvl, lvl_day, r, frame=WKOPT_FRAME_TXT, trade=True,
+                                stop_wick=WKOPT_ENTRY), ""]
+    if entry:
+        lines += _entry_lines(entry, side, r) + [""]
     if opt:
         c, vol, oi = opt
         exp, k, delta, bid, ask, sym, iv, gamma = c[:8]
@@ -2626,7 +3070,7 @@ def wkopt_message(t, side, lvl, lvl_day, r, opt, nth=1):
 WKOPT_CHECK_LINE = "🔎 حلل السهم وتأكد من الاتجاه"
 
 
-WKOPT_TEST_ID = "4" # رسالة تجريبية مرة وحدة بعد الرفع — غيّر الرقم لو تبي وحدة ثانية
+WKOPT_TEST_ID = "6" # رسالة تجريبية مرة وحدة بعد الرفع — غيّر الرقم لو تبي وحدة ثانية
 
 
 def wkopt_send_test_once():
@@ -2649,11 +3093,22 @@ def wkopt_send_test_once():
     r_high = {"open": 247.0, "high": 251.9, "low": 246.1, "close": 247.6, "depth": 0.85,
               "start": now.floor("h"), "end": now, "closes_beyond": 0, "first_touch": True}
     put = ((exp, 245.0, -0.2870, 3.10, 3.25, "TEST", 0.41, 0.03, 960, "test"), 960, 3400)
+    r_low.update(sweep_start=now.floor("h") - pd.Timedelta(hours=1), confirm_close=183.10,
+                 confirm_txt="✅ التأكيد: شمعة قفلت فوق قمة شمعة السحب (183.10 > 182.60)")
+    r_high.update(sweep_start=now.floor("h") - pd.Timedelta(hours=1), confirm_close=245.70,
+                  confirm_txt="✅ التأكيد: شمعة قفلت تحت قاع شمعة السحب (245.70 < 246.10)")
+    t_ob = now.floor("h") - pd.Timedelta(hours=1)
+    ent_low = {"ob": (178.90, 181.40, t_ob), "cisd": (181.10, t_ob - pd.Timedelta(hours=2)),
+               "zone": (178.90, 181.40, "الأوردر بلوك + CISD داخله", False)}
+    ent_high = {"ob": (247.60, 251.90, t_ob), "cisd": None,
+                "zone": (247.60, 251.90, "الأوردر بلوك", False)}
     note = "🧪 رسالة تجريبية - هذا مو تنبيه حقيقي (السهم والأرقام وهمية)\n\n"
     if not WKOPT_PUT_ONLY:
-        send_telegram(note + wkopt_message("TEST", "low", 180.20, lvl_day, r_low, call), kind="sweep")
+        send_telegram(note + wkopt_message("TEST", "low", 180.20, lvl_day, r_low, call, 1,
+                                           ent_low if WKOPT_ENTRY else None), kind="sweep")
         time.sleep(1)
-    send_telegram(note + wkopt_message("TEST", "high", 249.80, lvl_day, r_high, put)
+    send_telegram(note + wkopt_message("TEST", "high", 249.80, lvl_day, r_high, put, 1,
+                                       ent_high if WKOPT_ENTRY else None)
                   + "\n\nلو وصلتك هالرسالة، تنبيهات القسم الحقيقية بتوصل لنفس المكان.", kind="sweep")
     try:
         with open(marker, "w", encoding="utf-8") as f:
@@ -3032,10 +3487,60 @@ def gamma_block(t, spot):
     return "\n".join(lines)
 
 
+_GAMMA_SPOT = {}                 # الرمز -> سعر التنبيه (من with_gamma)
+_GAMMA_PNG = {}                  # الرمز -> (وقت الرسم، الصورة)
+
+
+_GS_LV = {}                      # الرمز -> (وقت الحساب، السعر، أرقام القاما) — النص والصورة من نفس الأرقام
+
+
+def gs_levels_for(t, spot=None):
+    """أرقام سكنر القاما (16) للسهم على سعر التنبيه (محفوظة GAMMA_PHOTO_CACHE_MIN دقيقة)."""
+    hit = _GS_LV.get(t)
+    if hit and time.time() - hit[0] < GAMMA_PHOTO_CACHE_MIN * 60 and (not spot or hit[1] == float(spot)):
+        return hit[2]
+    spot = float(spot) if spot else gs_get_spot(t)
+    chain, exps = gs_get_chain(t)
+    lv = gs_levels(chain, exps, spot) if chain else None
+    if len(_GS_LV) > 100:
+        _GS_LV.clear()
+    _GS_LV[t] = (time.time(), spot, lv)
+    return lv
+
+
+def gamma_photo(t, spot=None):
+    """صورة شارت القاما للسهم (نفس صورة سكنر القاما (16)): الكول والبوت لكل سترايك، الصافي،
+    السعر، الانقلاب، جدار الكول والبوت، وأقوى تمركز. يرجع PNG أو None."""
+    if not GAMMA_PHOTO:
+        return None
+    hit = _GAMMA_PNG.get(t)
+    if hit and time.time() - hit[0] < GAMMA_PHOTO_CACHE_MIN * 60:
+        return hit[1]
+    try:
+        lv = gs_levels_for(t, spot)
+        png = gs_strike_chart(t, lv) if lv else None
+    except ImportError:
+        log("صورة القاما: matplotlib مو مثبت، التنبيه يروح نص بس")
+        return None
+    except Exception as e:
+        log(f"صورة القاما: {t}: {e}")
+        return None
+    if len(_GAMMA_PNG) > 100:
+        _GAMMA_PNG.clear()
+    _GAMMA_PNG[t] = (time.time(), png)
+    return png
+
+
 def with_gamma(msg, t, spot):
     """يضيف تمركز القاما للتنبيه (قبل سطر التنبيه ⚠️ لو موجود)."""
+    if spot:
+        _GAMMA_SPOT[t] = float(spot)                    # عشان صورة القاما تنرسم على نفس السعر
     try:
-        g = gamma_block(t, spot)
+        if GAMMA_FULL and SWEEP_GAMMA and spot:
+            lv = gs_levels_for(t, spot)
+            g = gs_stock_message(t, lv) if lv else ""
+        else:
+            g = gamma_block(t, spot)
     except Exception as e:
         log(f"تمركز القاما: {t}: {e}")
         return msg
@@ -4164,9 +4669,10 @@ def gs_gex_at(rows, s):
     return tot
 
 
-def gs_levels(chain, exps, spot):
-    """كل أرقام السهم من سلسلة العقود، أو None."""
-    lo, hi = spot * (1 - GS_RANGE_PCT / 100), spot * (1 + GS_RANGE_PCT / 100)
+def gs_levels(chain, exps, spot, range_pct=None):
+    """كل أرقام السهم من سلسلة العقود، أو None. range_pct = نطاق السترايكات ±% (الافتراضي GS_RANGE_PCT)."""
+    rp = range_pct or GS_RANGE_PCT
+    lo, hi = spot * (1 - rp / 100), spot * (1 + rp / 100)
     yrs = {e: _opt_years(e) for e in {x[1] for x in chain}}
     rows = [(k, yrs[e], iv, oi, c, v) for k, e, iv, oi, c, v in chain if lo <= k <= hi]
     if not rows:
@@ -4266,14 +4772,14 @@ def gs_summary_message(results, miss, prefix=""):
 _GS_PLOT_LOCK = threading.Lock()   # matplotlib ما يتحمل رسمتين بنفس اللحظة من خيطين
 
 
-def gs_strike_chart(t, lv):
+def gs_strike_chart(t, lv, chart_pct=None):
     """شارت السترايكات: قاما الكول (أخضر) والبوت (أحمر) لكل سترايك + الصافي + السعر والمستويات."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     spot = lv["spot"]
-    ks = [k for k in sorted(lv["gross"]) if abs(k / spot - 1) * 100 <= GS_CHART_RANGE_PCT]
+    ks = [k for k in sorted(lv["gross"]) if abs(k / spot - 1) * 100 <= (chart_pct or GS_CHART_RANGE_PCT)]
     if len(ks) > GS_CHART_MAX_STRIKES:
         ks = sorted(sorted(ks, key=lambda k: abs(k - spot))[:GS_CHART_MAX_STRIKES])
     if not ks:
@@ -4304,10 +4810,16 @@ def gs_strike_chart(t, lv):
             ax.scatter(n, y, color="#facc15", s=14, zorder=3, label="Net GEX")
             ax.axvline(0, color="#5b6670", lw=0.8)
 
+            used = []                                  # أماكن الكتابة عشان الكلام ما يركب على بعض
+
             def hline(price, color, text, style="-"):
                 yy = ypos(price)
                 ax.axhline(yy, color=color, ls=style, lw=1.3)
-                ax.text(ax.get_xlim()[1], yy, f" {text} {price:.2f}", color=color, va="center", ha="left", fontsize=8)
+                ty = yy
+                while any(abs(ty - u) < 0.7 for u in used):
+                    ty += 0.7
+                used.append(ty)
+                ax.text(ax.get_xlim()[1], ty, f" {text} {price:.2f}", color=color, va="center", ha="left", fontsize=8)
 
             ax.set_yticks(y)
             ax.set_yticklabels([f"{k:g}" for k in ks], fontsize=7, color=fg)
@@ -4325,7 +4837,7 @@ def gs_strike_chart(t, lv):
             if lv["put_wall"] in ks:
                 hline(lv["put_wall"], "#ef4444", "Put wall", ":")
             top = lv["top"][0]
-            if top in ks:
+            if top in ks and top not in (lv["call_wall"], lv["put_wall"]):
                 ax.annotate("Strongest", xy=(max(c[ks.index(top)], 0), ks.index(top)), xytext=(6, 0),
                             textcoords="offset points", color="#facc15", fontsize=8, va="center")
             exps = ", ".join(pd.Timestamp(e).strftime("%m-%d") for e in lv["exps"])
@@ -4457,6 +4969,219 @@ def gamma_self_test():
     print("GAMMA TEST OK")
 
 
+# ================== (18) سكنر القاما للمؤشرات - سباكس وناسداك 100 (بالصور) ==================
+#   نفس سكنر القاما (16) بس على عقود المؤشرات: SPX و NDX (من ياهو ^SPX و ^NDX)
+#   لكل مؤشر: صورة شارت السترايكات + صافي القاما، سيولة الصانع، أقوى تمركز، جدار الكول/البوت، الانقلاب
+#   لو عقود المؤشر ما جات من ياهو → يستخدم الصندوق (SPY / QQQ) ويكتب كذا بالرسالة
+#   الأوقات: IDXG_TIMES_NY (نيويورك، أيام السوق) + تقرير أول ما يشتغل البوت (مرة باليوم)
+ENABLE_IDX_GAMMA = True          # True = شغال | False = مطفي
+IDXG_LIST = (                    # (الاسم، الرمز بالرسالة، عقود ياهو، السعر من ياهو، صندوق احتياطي)
+    ("سباكس S&P 500", "SPX", "^SPX", "^GSPC", "SPY"),
+    ("ناسداك 100", "NDX", "^NDX", "^NDX", "QQQ"),
+)
+IDXG_TIMES_NY = [(8, 30), (12, 0)]   # يرسل التقرير من هالأوقات (8:30 قبل الافتتاح، 12:00 نص الجلسة)
+IDXG_EVERY_DAY = True            # True = كل يوم (حتى السبت والأحد، بأرقام آخر إغلاق) | False = أيام السوق بس
+IDXG_UNTIL_NY = (16, 0)          # بعد كذا ما يرسل (لو البوت اشتغل متأخر ينتظر لليوم الجاي)
+IDXG_SEND_ON_START = True        # تقرير أول ما يشتغل البوت (لو ما انرسل اليوم)
+IDXG_START_ID = "1"              # غيّر الرقم عشان يعيد تقرير التشغيل بعد الرفع
+IDXG_TEST_ID = "1"               # رسالة تجريبية لقاما سباكس (أرقام حقيقية) مرة وحدة أول ما يتفعل الملف
+                                 # — غيّر الرقم لو تبي وحدة ثانية بعد الرفع الجاي
+IDXG_RANGE_PCT = 6               # السترايكات داخل ±كذا % (المؤشرات سترايكاتها كثيرة وقريبة)
+IDXG_CHART_PCT = 3               # الصورة: السترايكات داخل ±كذا %
+IDXG_STATE_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "idx_gamma_state.txt")
+
+
+def idxg_one(name, code, chain_sym, spot_sym, etf):
+    """(النص، الصورة) لمؤشر واحد، أو (None، None) لو ما فيه بيانات."""
+    src, lv = code, None
+    try:
+        spot = gs_get_spot(spot_sym)
+        chain, exps = gs_get_chain(chain_sym)
+        lv = gs_levels(chain, exps, spot, IDXG_RANGE_PCT) if chain else None
+    except Exception as e:
+        log(f"قاما المؤشرات: {code}: {e}")
+    if not lv and etf:                                  # احتياطي: الصندوق
+        try:
+            spot = gs_get_spot(etf)
+            chain, exps = gs_get_chain(etf)
+            lv = gs_levels(chain, exps, spot, IDXG_RANGE_PCT) if chain else None
+            src = f"{etf} (بدل {code})"
+        except Exception as e:
+            log(f"قاما المؤشرات: {etf}: {e}")
+    if not lv:
+        return None, None
+    txt = gs_stock_message(src.split(" ")[0], lv).replace("🧲 $", f"🧲 {name} — $", 1)
+    if src != code:
+        txt += f"\n(عقود {code} ما جات من ياهو، الأرقام من {src.split(' ')[0]})"
+    png = None
+    if GS_SEND_CHART:
+        try:
+            png = gs_strike_chart(src.split(" ")[0], lv, IDXG_CHART_PCT)
+        except ImportError:
+            log("قاما المؤشرات: matplotlib مو مثبت، يرسل نص بس")
+        except Exception as e:
+            log(f"قاما المؤشرات: شارت {code}: {e}")
+    return txt, png
+
+
+def idxg_send_report(prefix="", send=True, save_dir=None):
+    t0 = time.time()
+    now = pd.Timestamp.now(tz=LOCAL_TZ)
+    out = (lambda txt, photo=None: send_telegram(txt, kind="gamma", photo=photo, head=False)) if send \
+        else (lambda txt, photo=None: log(txt))
+    head = (f"{prefix}🧲 قاما المؤشرات — سباكس وناسداك 100 — {now:%Y-%m-%d %H:%M} (توقيتك)\n"
+            f"أقرب {GS_MAX_EXPS} انتهاءات، السترايكات ±{IDXG_RANGE_PCT}% من السعر")
+    out(head)
+    n = 0
+    for name, code, chain_sym, spot_sym, etf in IDXG_LIST:
+        txt, png = idxg_one(name, code, chain_sym, spot_sym, etf)
+        if not txt:
+            out(f"🧲 {name} ({code}): ما فيه بيانات عقود الحين")
+            continue
+        if png and save_dir:
+            with open(os.path.join(save_dir, f"gamma_{code}.png"), "wb") as f:
+                f.write(png)
+        out(txt, photo=png)
+        n += 1
+        time.sleep(1)
+    log(f"[{datetime.now():%H:%M}] قاما المؤشرات: {n} مؤشر — {time.time() - t0:.0f} ثانية")
+
+
+def _idxg_state():
+    try:
+        with open(IDXG_STATE_FILE, encoding="utf-8") as f:
+            return dict(x.strip().split("=", 1) for x in f if "=" in x)
+    except FileNotFoundError:
+        return {}
+
+
+def _idxg_save(st):
+    try:
+        with open(IDXG_STATE_FILE, "w", encoding="utf-8") as f:
+            f.writelines(f"{k}={v}\n" for k, v in st.items())
+    except Exception as e:
+        log(f"قاما المؤشرات: ما قدرت أحفظ الحالة: {e}")
+
+
+def idxg_due(now, st):
+    """يرجع مفتاح الوقت اللي جا دوره (مثل 2026-11-30-0830) أو None."""
+    if (now.weekday() >= 5 and not IDXG_EVERY_DAY) or (now.hour, now.minute) >= IDXG_UNTIL_NY:
+        return None
+    due = [hm for hm in IDXG_TIMES_NY if (now.hour, now.minute) >= hm]
+    if not due:
+        return None
+    key = f"{now.date()}-{max(due)[0]:02d}{max(due)[1]:02d}"
+    return None if st.get("last") == key else key
+
+
+def idxg_maybe_send(first=False):
+    st = _idxg_state()
+    now = pd.Timestamp.now(tz=NY)
+    day = str(now.date())
+    if first and IDXG_SEND_ON_START and (st.get("start_day") != day or st.get("start_id") != IDXG_START_ID):
+        st.update(start_day=day, start_id=IDXG_START_ID)
+        key = idxg_due(now, st)
+        if key:
+            st["last"] = key                            # تقرير التشغيل يغطي وقت اليوم الحالي
+        _idxg_save(st)
+        idxg_send_report(prefix="🚀 ")
+        return
+    key = idxg_due(now, st)
+    if not key:
+        return
+    st["last"] = key
+    _idxg_save(st)
+    idxg_send_report()
+
+
+def idxg_send_test_once():
+    """رسالة تجريبية لقاما سباكس (صورة + تقرير بأرقام حقيقية) مرة وحدة بعد الرفع.
+    يتذكرها في /data عشان ما تتكرر مع كل تشغيل. يرجع True لو انرسلت."""
+    marker = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "idx_gamma_test_sent.txt")
+    try:
+        with open(marker, encoding="utf-8") as f:
+            if f.read().strip() == IDXG_TEST_ID:
+                return False
+    except Exception:
+        pass
+    spx = next(x for x in IDXG_LIST if x[1] == "SPX")
+    txt, png = idxg_one(*spx)
+    if not txt:
+        txt = f"🧲 {spx[0]} (SPX): ما جات بيانات عقود من ياهو الحين"
+    send_telegram("🧪 رسالة تجريبية — قاما سباكس (الأرقام حقيقية)\n\n" + txt
+                  + "\n\nلو وصلتك هالرسالة، تقارير قاما المؤشرات بتوصل لنفس المكان "
+                  + "(" + "، ".join(f"{h}:{m:02d}" for h, m in IDXG_TIMES_NY) + " نيويورك كل يوم).",
+                  kind="gamma", photo=png, head=False)
+    try:
+        with open(marker, "w", encoding="utf-8") as f:
+            f.write(IDXG_TEST_ID)
+    except Exception as e:
+        log(f"قاما المؤشرات: ما قدرت أحفظ علامة الرسالة التجريبية: {e}")
+    return True
+
+
+def idxg_run_forever():
+    log("قاما المؤشرات (سباكس + ناسداك 100): بدأ — "
+        + "، ".join(f"{h}:{m:02d}" for h, m in IDXG_TIMES_NY) + " نيويورك")
+    tested = False
+    try:
+        tested = idxg_send_test_once()                  # أول ما يتفعل الملف: رسالة تجريبية لسباكس
+    except Exception as e:
+        log(f"قاما المؤشرات: الرسالة التجريبية: خطأ - {e}")
+    try:
+        idxg_maybe_send(first=not tested)               # لو انرسلت التجريبية ما يكرر تقرير التشغيل
+    except Exception as e:
+        log(f"قاما المؤشرات: خطأ - {e}")
+    while True:
+        try:
+            idxg_maybe_send()
+        except Exception as e:
+            log(f"قاما المؤشرات: خطأ - {e}")
+        time.sleep(GS_LOOP_SEC)
+
+
+def idxg_self_test():
+    """python short_bot.py --idxgammatest — يجرب (18) بدون نت (عقود وهمية)."""
+    global gs_get_spot, gs_get_chain
+    saved = (gs_get_spot, gs_get_chain)
+    exp = (pd.Timestamp.now(tz=NY) + pd.Timedelta(days=3)).date()
+    spots = {"^GSPC": 6800.0, "^NDX": 24800.0}
+
+    def fake_chain(t):
+        if t == "^NDX":
+            return [], []                               # عقود ناسداك ما جات → QQQ
+        if t == "QQQ":
+            base, step = 600.0, 5
+        else:
+            base, step = 6800.0, 25
+        rows = []
+        for i in range(-12, 13):
+            k = base + i * step
+            rows.append((k, exp, 0.18, int(30000 / (1 + abs(i - 2))), True, 1000))
+            rows.append((k, exp, 0.20, int(40000 / (1 + abs(i + 3))), False, 1500))
+        return rows, [exp.isoformat()]
+    gs_get_spot = lambda t: spots.get(t, 600.0)
+    gs_get_chain = fake_chain
+    try:
+        assert idxg_due(pd.Timestamp("2026-11-30 08:29", tz=NY), {}) is None
+        k = idxg_due(pd.Timestamp("2026-11-30 08:31", tz=NY), {})
+        assert k == "2026-11-30-0830" and idxg_due(pd.Timestamp("2026-11-30 09:00", tz=NY), {"last": k}) is None
+        assert idxg_due(pd.Timestamp("2026-11-30 12:05", tz=NY), {"last": k}) == "2026-11-30-1200"
+        assert (idxg_due(pd.Timestamp("2026-11-28 09:00", tz=NY), {}) is None) == (not IDXG_EVERY_DAY)
+        print("✅ الأوقات: 8:30 و 12:00 نيويورك، " + ("كل يوم" if IDXG_EVERY_DAY else "أيام السوق") + "، مرة لكل وقت")
+        for item in IDXG_LIST:
+            txt, png = idxg_one(*item)
+            assert txt, item
+            print(txt + "\n")
+            if png:
+                with open(f"gamma_{item[1]}.png", "wb") as f:
+                    f.write(png)
+                print(f"(الصورة: gamma_{item[1]}.png {len(png) // 1024} KB)\n")
+        print("IDX GAMMA TEST OK")
+    finally:
+        gs_get_spot, gs_get_chain = saved
+
+
 def main():
     if "--algotest" in sys.argv:
         algo_self_test()
@@ -4470,6 +5195,9 @@ def main():
         return
     if "--pd4htest" in sys.argv:
         pd4h_self_test()
+        return
+    if "--sw15test" in sys.argv:
+        sw15_self_test()
         return
     if "--pdh1htest" in sys.argv:
         pdh1h_self_test()
@@ -4492,6 +5220,13 @@ def main():
     if "--gammatest" in sys.argv:
         gamma_self_test()
         return
+    if "--idxgammatest" in sys.argv:
+        idxg_self_test()
+        return
+    if "--idxgammanow" in sys.argv:   # python short_bot.py --idxgammanow [--send]
+        _load_chats()
+        idxg_send_report(prefix="🧪 تجربة\n", send="--send" in sys.argv, save_dir=".")
+        return
     if "--gammanow" in sys.argv:   # python short_bot.py --gammanow [--send] [NVDA AMD]
         _load_chats()
         syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or GAMMA_SCAN_SYMBOLS
@@ -4506,15 +5241,19 @@ def main():
         pw4h_txt = (f" + سحب {' و'.join(pw4h)} الأسبوع السابق 4 ساعات (كول/بوت، {len(WATCH_SYMBOLS)} رمز)"
                     if pw4h else "")
         if ENABLE_WKOPT:
-            pw4h_txt += (f" + سحب السيولة الأسبوعي {WKOPT_FRAME_MIN // 60} ساعات مع عقد{' بوت بس' if WKOPT_PUT_ONLY else ''} "
+            pw4h_txt += (f" + سحب السيولة الأسبوعي {WKOPT_FRAME_TXT} مع عقد{' بوت بس' if WKOPT_PUT_ONLY else ''} "
                          + (f"(الأسهم {WKOPT_MIN_PRICE}$-{WKOPT_MAX_PRICE}$، " if WKOPT_MAX_PRICE else "(كل القائمة، ")
                          + "تنبيه واحد لكل سهم بالأسبوع)")
         if ENABLE_PD4H:
             pw4h_txt += f" + سحب دعم/مقاومة اليوم السابق 4 ساعات مع القاما ({', '.join(PD4H_SYMBOLS)})"
         if ENABLE_PDH1H or ENABLE_PDL1H:
             pw4h_txt += f" + سحب دعم/مقاومة اليوم السابق فريم ساعة ({len(PD4H_SYMBOLS)} أسهم)"
+        if ENABLE_SW15:
+            pw4h_txt += f" + سحب اليوم السابق + كسر 15 دقيقة مع عقد ({len(SW15_SYMBOLS)} أسهم)"
         if ENABLE_GAMMA_SCAN:
             pw4h_txt += f" + سكنر القاما اليومي ({len(GAMMA_SCAN_SYMBOLS)} أسهم)"
+        if ENABLE_IDX_GAMMA:
+            pw4h_txt += " + قاما المؤشرات سباكس وناسداك بالصور (" + "، ".join(f"{h}:{m:02d}" for h, m in IDXG_TIMES_NY) + " نيويورك)"
         if ENABLE_SMT:
             pw4h_txt += f" + اتجاه السوق (ناسداك مقابل سباكس، فريم {SMT_FRAME_MIN} دقيقة)"
         if TREND_FILTER:
@@ -4546,6 +5285,8 @@ def main():
             threading.Thread(target=frimon_run_forever, daemon=True, name="frimon").start()
         if ENABLE_BORROW_DROP:   # نزول الشورت المتاح أكثر من 90%
             threading.Thread(target=bz_run_forever, daemon=True, name="borrow_drop").start()
+        if ENABLE_IDX_GAMMA:     # (18) قاما المؤشرات سباكس وناسداك - بالصور
+            threading.Thread(target=idxg_run_forever, daemon=True, name="idx_gamma").start()
         if ENABLE_GAMMA_SCAN:    # (16) سكنر القاما - تقرير يومي 8:30 الصبح نيويورك
             threading.Thread(target=gamma_run_forever, daemon=True, name="gamma_scan").start()
 
@@ -4561,10 +5302,12 @@ def main():
         discover_groups()
 
         # (1ك-2) سحب سيولة دعم ومقاومة الأسبوع السابق - فريم 4 ساعات - كل 5 دقايق وقت السوق
-        if (ENABLE_PWL_4H or ENABLE_PWH_4H or ENABLE_WKOPT or ENABLE_PD4H or ENABLE_PDH1H or ENABLE_PDL1H) \
+        if (ENABLE_PWL_4H or ENABLE_PWH_4H or ENABLE_WKOPT or ENABLE_PD4H or ENABLE_PDH1H or ENABLE_PDL1H
+                or ENABLE_SW15) \
                 and (once or us_market_open()) and time.time() - pwl_last >= PWL_EVERY_MIN * 60:
             scan_pwl_4h(list(dict.fromkeys(list(WATCH_SYMBOLS)
-                                           + (PD4H_SYMBOLS if ENABLE_PD4H or ENABLE_PDH1H or ENABLE_PDL1H else []))),
+                                           + (PD4H_SYMBOLS if ENABLE_PD4H or ENABLE_PDH1H or ENABLE_PDL1H else [])
+                                           + (SW15_SYMBOLS if ENABLE_SW15 else []))),
                         gap_sent)
             pwl_last = time.time()
 

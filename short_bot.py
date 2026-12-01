@@ -100,7 +100,7 @@
 (16) سكنر القاما - تمركز الصانع (منقول من gamma_scanner.py)
     - تقرير كل يوم سوق 8:30 الصبح نيويورك + تقرير أول ما يشتغل البوت (مرة باليوم)
     - لكل سهم: صورة شارت السترايكات + صافي القاما، أقوى تمركز، جدار الكول/البوت، الانقلاب
-    - الأسهم: AAPL TSLA META MSFT NVDA AMD GOOGL (أو متغير GAMMA_SYMBOLS) | ENABLE_GAMMA_SCAN = False يطفيه
+    - الأسهم: AAPL TSLA META MSFT NVDA AMD GOOGL LITE STX AVGO LLY CRM QQQ SPY (أو متغير GAMMA_SYMBOLS) | ENABLE_GAMMA_SCAN = False يطفيه
 
 التشغيل:
   pip install yfinance pandas requests lxml matplotlib
@@ -229,6 +229,17 @@ PW4H_WICK_ONLY = True  # True = الذيل بس يكسر المستوى، الا
 #   يلغي النموذج: كسر قاع/قمة شمعة السحب، أو إغلاق شمعة بالجهة الثانية من المستوى
 SWEEP_CONFIRM = True             # True = يستنى التأكيد | False = ينبه على شمعة السحب نفسها مثل قبل
 SWEEP_RETEST_PCT = 0.3           # إعادة الاختبار: السعر يوصل للمستوى أو يقرب منه بكذا % (0 = لازم يلمسه)
+# ---- سحب المقاومة: أول قمة (2 ديسمبر 2026) - اليومي والأسبوعي (12) (1ك-2) (13) (15) (17) ----
+#   لو السهم سحب المقاومة أكثر من مرة، نعتمد على أول شمعة سحب (أول قمة)
+#   السحب مرة ثانية (ذيل فوق المقاومة وإغلاق تحتها) ما يلغي ولا يغير شمعة السحب
+#   أول إغلاق يحسم: فوق المقاومة ← يلغي الهبوط باقي اليوم (والأسبوع بالأسبوعي) | تحت قاع الحركة اللي سحبت ← بوت
+#   الوقف = أعلى قمة وصلها بعد أول سحب
+RES_SWING_LOOKBACK_H = 8         # قاع الحركة: أوطى قاع خلال كذا ساعة قبل أول شمعة سحب (ومن بداية اليوم/الأسبوع بس)
+#   تأكيد الهبوط = إغلاق تحت قاع الحركة اللي سحبت السيولة (مثل AMD: 427.04)، مو قاع شمعة السحب
+RES_FIRST_SWEEP = True           # True = أول قمة | False = آخر شمعة سحب ويلغي لو كسر قمتها (مثل قبل)
+# ---- نفس القاعدة بالعكس للدعم: أول قاع، والتأكيد بإغلاق فوق قمة الحركة اللي سحبت الدعم → كول ----
+#   أي إغلاق تحت الدعم يلغي الصعود باقي اليوم (والأسبوع بالأسبوعي) | الوقف = أوطى قاع بعد أول سحب
+SUP_FIRST_SWEEP = True           # True = أول قاع | False = مثل قبل
 
 # ---- شرط الدخول مع كل أقسام سحب السيولة (1 ديسمبر 2026) ----
 #   (1ك-2) و(12) و(13) و(15) و(17): التنبيه ما يطلع إلا لو:
@@ -266,7 +277,7 @@ def sweep_day_start(now):
 #   قمة وقاع اليوم السابق من بري + ماركت + أفتر (4 الفجر - 8 بالليل نيويورك) بدون الليلي
 #   تنبيه واحد لكل سهم بالأسبوع لكل جهة (أول سحب للدعم + أول سحب للمقاومة)
 ENABLE_PD4H = True     # True = شغال | False = مطفي
-PD4H_SYMBOLS = ["TSLA", "MSFT", "AAPL", "AMD", "META", "NVDA", "GOOGL", "AMZN", "MU"]   # أسهم القسم (لحالها)
+PD4H_SYMBOLS = ["TSLA", "MSFT", "AAPL", "AMD", "META", "NVDA", "GOOGL", "AMZN", "MU", "LITE", "STX", "AVGO", "LLY"]   # أسهم القسم (لحالها)
 PD4H_CHECK_LINE = "🔎 حلل السهم بنفسك وحدد الاتجاه"
 PD4H_WICK_ONLY = False # False = الإغلاق بس يرجع فوق الدعم / تحت المقاومة | True = لازم الافتتاح بعد بجهة المستوى
 
@@ -296,7 +307,7 @@ DAILY_REQUIRE_CONTRACT = True    # True = ما ينبه إلا لو لقى عق�
 #   المستويات من بري + ماركت + أفتر (4 الفجر - 8 بالليل نيويورك) بدون الليلي، نفس (13) و(15)
 #   تنبيه واحد باليوم لكل سهم لكل جهة | يفحص مع (13) كل PWL_EVERY_MIN دقايق
 ENABLE_SW15 = True               # True = شغال | False = مطفي
-SW15_SYMBOLS = list(PD4H_SYMBOLS)   # META AMZN NVDA MSFT GOOGL AMD MU AAPL TSLA
+SW15_SYMBOLS = list(PD4H_SYMBOLS)   # META AMZN NVDA MSFT GOOGL AMD MU AAPL TSLA LITE STX AVGO LLY
 SW15_CONFIRM_MAX_BARS = 32       # الكسر لازم يصير خلال كذا شمعة من شمعة السحب (32 = 8 ساعات، مثل AMD: سحب بالليل وكسر بالبري)
 SW15_MAX_ALERT_DELAY_MIN = 30    # ما ينبه على كسر قفل من أكثر من كذا دقيقة
 SW15_STRIKE_BETWEEN = True       # True = سترايك العقد بين الدعم والمقاومة | False = أي سترايك بالشروط
@@ -359,6 +370,55 @@ GAP_4H_24H = True               # فريم 4 ساعات: True = 24 ساعة (ي�
 #   لو (14) نبه اليوم 🟢 صاعد ← ما يرسل بوت (سحب المقاومة) باقي اليوم
 #   ما نبه (14) اليوم ← كول وبوت عادي | يشمل: (12) الأسبوعي مع العقد، (13) اليوم السابق 4 ساعات، (15) فريم ساعة
 MARKET_FILTER = True             # True = شغال | False = كول وبوت دايماً
+
+# ---- الأسبوعي يحكم اليومي (2 ديسمبر 2026) ----
+#   لو السهم تأكد هبوطه على الأسبوعي (تنبيه بوت من (12) أو (1ك-2) هالأسبوع) ← ما يطلع له كول من اليومي
+#   ولو تأكد صعوده على الأسبوعي (تنبيه كول) ← ما يطلع له بوت من اليومي | اليومي = (13) و(15) و(17)
+#   لين نهاية الأسبوع. لو الأسبوعي غيّر اتجاهه بنفس الأسبوع، آخر تنبيه هو اللي يحكم
+#   الاستثناء: الكول اليومي يطلع لو السحب وصل لدعم الأسبوع السابق (قاعه)،
+#              والبوت اليومي يطلع لو السحب وصل لمقاومة الأسبوع السابق (قمته)
+WEEKLY_LVL_TOL_PCT = 0.3         # "وصل للمستوى": طرف السحب عند مستوى الأسبوع أو قريب منه بكذا %
+WEEKLY_DIR_BLOCK = True          # True = شغال | False = اليومي يطلع كول وبوت عادي
+
+
+def _wkdir_key(t, now, d):
+    return f"{t}-wk{d}-{_week_start(pd.Timestamp(now).tz_convert(NY)):%Y%m%d}"
+
+
+def mark_weekly_dir(t, side, now, sent):
+    """يسجل اتجاه السهم الأسبوعي هالأسبوع: side="high" (سحب مقاومة → بوت) = bear | "low" = bull.
+    يتحفظ في gap_sent عشان يبقى بعد إعادة التشغيل."""
+    d, other = ("bear", "bull") if side == "high" else ("bull", "bear")
+    sent.discard(_wkdir_key(t, now, other))              # آخر تنبيه أسبوعي هو اللي يحكم
+    key = _wkdir_key(t, now, d)
+    if key not in sent:
+        sent.add(key)
+        _append_line(GAP_SENT_FILE, key)
+
+
+def weekly_blocks(t, side, now, sent, ext=None, pw_lv=None):
+    """True = لا ترسل: كول يومي على سهم هابط بالأسبوعي، أو بوت يومي على سهم صاعد بالأسبوعي.
+    ext = طرف السحب اليومي، pw_lv = مستويات الأسبوع السابق: لو السحب وصل لدعم الأسبوع (كول)
+    أو لمقاومة الأسبوع (بوت) يطلع التنبيه حتى لو عكس الأسبوعي."""
+    if not WEEKLY_DIR_BLOCK:
+        return False
+    bear, bull = _wkdir_key(t, now, "bear") in sent, _wkdir_key(t, now, "bull") in sent
+    if bear and bull:                                    # بعد إعادة التشغيل وما نعرف الأخير: ما نوقف شي
+        return False
+    if not ((side == "low" and bear) or (side == "high" and bull)):
+        return False
+    if ext is not None and pw_lv:
+        tol = WEEKLY_LVL_TOL_PCT / 100
+        if side == "low" and ext <= pw_lv["low"][0] * (1 + tol):
+            return False                                 # سحب من دعم الأسبوع السابق = مسموح
+        if side == "high" and ext >= pw_lv["high"][0] * (1 - tol):
+            return False                                 # سحب من مقاومة الأسبوع السابق = مسموح
+    return True
+
+
+def _sweep_ext(r, side):
+    """طرف السحب (أوطى قاع للدعم / أعلى قمة للمقاومة)."""
+    return r.get("sweep_min", r["low"]) if side == "low" else r.get("sweep_max", r["high"])
 
 # ---- فلتر اتجاه السوق (2): SPY و QQQ مقابل متوسط 20 على فريم 4 ساعات (21 نوفمبر 2026) ----
 #   فلتر (14) فوق ما يشتغل إلا لو صار تنبيه ناسداك/سباكس، وأغلب الأيام ما يصير، فالكول يطلع والسوق نازل
@@ -1506,13 +1566,10 @@ def check_pwh_1h(c1h, resistance, week_start, wick_only=False):
 
 
 def confirm_sweep(c, lvl, start, side, wick_only=False, break_only=False):
-    """تأكيد سحب السيولة (SWEEP_CONFIRM): التنبيه ما يطلع على شمعة السحب نفسها، يطلع على شمعة التأكيد بعدها.
-    الدعم (low): شمعة سحب ذيلها بس تحت الدعم (الافتتاح والإغلاق فوقه)، وبعدها شمعة:
-        - تقفل فوق قمة شمعة السحب، أو
-        - ترجع تختبر الدعم (توصل له أو قريب منه بـ SWEEP_RETEST_PCT) وما تكسر قاع شمعة السحب
-    المقاومة (high): شمعة سحب ذيلها فوق المقاومة وإغلاقها تحتها، وبعدها شمعة ترجع تختبر المقاومة
-        وما تكسر قمة شمعة السحب ولا تقفل فوق المقاومة
-    يلغي النموذج: (دعم) شمعة تكسر قاع شمعة السحب أو تقفل تحت الدعم | (مقاومة) شمعة تكسر قمة شمعة السحب أو تقفل فوق المقاومة
+    """تأكيد سحب السيولة على نفس الفريم (لو CONFIRM_*_MIN = 0).
+    أول سحب (RES_FIRST_SWEEP / SUP_FIRST_SWEEP مع break_only): أول شمعة سحب، والتأكيد بإغلاق ورا طرف الحركة اللي سحبت
+    (مقاومة: تحت قاعها → بوت | دعم: فوق قمتها → كول)، والإغلاق برا المستوى يلغي.
+    غير كذا مثل قبل: آخر شمعة سحب، والتأكيد بإغلاق ورا طرفها أو إعادة اختبار المستوى.
     التنبيه بس لو آخر شمعة مقفلة هي أول شمعة تأكيد. يرجع نفس بيانات شمعة السحب + بيانات التأكيد، أو None."""
     c = c[c.index >= start]
     n = len(c)
@@ -1521,16 +1578,30 @@ def confirm_sweep(c, lvl, start, side, wick_only=False, break_only=False):
     tol = lvl * SWEEP_RETEST_PCT / 100
     fn = check_pwl_1h if side == "low" else check_pwh_1h
     wo = True if side == "low" else wick_only          # الدعم: الذيل بس تحت الدعم
-    for si in range(n - 2, -1, -1):                    # آخر شمعة سحب قبل آخر شمعة
+    first = _first_sweep(side) and break_only
+    hi_side = side == "high"
+    if first and _closed_beyond(c, lvl, side):
+        return None                                     # قفل برا المستوى = المسار معاكس
+    order = range(n - 1) if first else range(n - 2, -1, -1)   # أول شمعة سحب | آخر شمعة سحب
+    for si in order:
         r = fn(c.iloc[:si + 1], lvl, start, wick_only=wo)
         if not r:
             continue
         s_hi, s_lo = r["high"], r["low"]
+        far = s_hi if hi_side else s_lo
+        if first:                                       # طرف الحركة اللي سحبت
+            ref = _swing_ref(c, start, c.index[si], r["end"], side)
         for j in range(si + 1, n):
             k = c.iloc[j]
             kh, kl, kc = float(k["High"]), float(k["Low"]), float(k["Close"])
             how = None
-            if side == "low":
+            if first:
+                if (kc > lvl) if hi_side else (kc < lvl):
+                    return None                         # إغلاق برا المستوى = يلغي
+                far = max(far, kh) if hi_side else min(far, kl)
+                if (kc < ref) if hi_side else (kc > ref):
+                    how = _first_how(side, "", kc, ref)
+            elif side == "low":
                 if kl < s_lo or kc < lvl:
                     return None                         # كسر قاع شمعة السحب أو قفل تحت الدعم
                 if kc > s_hi:
@@ -1555,9 +1626,45 @@ def confirm_sweep(c, lvl, start, side, wick_only=False, break_only=False):
                 r = dict(r)
                 r.update({"sweep_start": r["start"], "start": c.index[j], "end": k["end"],
                           "confirm_close": kc, "confirm_txt": "✅ التأكيد: " + how})
+                if first:
+                    r.update(_first_extra(side, far, ref))
                 return r
         return None
     return None
+
+
+def _first_sweep(side):
+    """أول سحب (أول قمة للمقاومة / أول قاع للدعم) شغال لهالجهة؟"""
+    return RES_FIRST_SWEEP if side == "high" else SUP_FIRST_SWEEP
+
+
+def _closed_beyond(c, lvl, side):
+    """فيه شمعة قفلت فوق المقاومة / تحت الدعم؟ (= المسار معاكس، يلغي باقي اليوم/الأسبوع)"""
+    cl = c["Close"].astype(float)
+    return bool((cl > lvl).any() if side == "high" else (cl < lvl).any())
+
+
+def _swing_ref(c, start, sweep_t, sweep_end, side):
+    """طرف الحركة اللي سحبت: (مقاومة) أوطى قاع / (دعم) أعلى قمة، من SWING_LOOKBACK_H قبل شمعة السحب لين نهايتها."""
+    lb = max(pd.Timestamp(start), pd.Timestamp(sweep_t) - pd.Timedelta(hours=RES_SWING_LOOKBACK_H))
+    leg = c[(c.index >= lb) & (c.index < sweep_end)]
+    if side == "high":
+        return float(leg["Low"].astype(float).min())
+    return float(leg["High"].astype(float).max())
+
+
+def _first_how(side, fr, kc, ref):
+    fr = f" {fr}" if fr else ""
+    if side == "high":
+        return f"شمعة{fr} قفلت تحت قاع الحركة اللي سحبت المقاومة ({kc:.2f} < {ref:.2f})"
+    return f"شمعة{fr} قفلت فوق قمة الحركة اللي سحبت الدعم ({kc:.2f} > {ref:.2f})"
+
+
+def _first_extra(side, far, ref):
+    """الوقف (أطرف نقطة بعد أول سحب) وطرف الحركة."""
+    if side == "high":
+        return {"sweep_max": far, "swing_low": ref}
+    return {"sweep_min": far, "swing_high": ref}
 
 
 def sweep_check(side, wick_only=False, break_only=False):
@@ -1576,15 +1683,22 @@ def _fr_txt(mins):
 
 def confirm_sweep_ltf(c, c15, lvl, start, side, wick_only=False, mins=15):
     """التأكيد على فريم mins (الأسبوعي ساعة، اليومي 15 دقيقة):
-    شمعة السحب على فريم القسم (c)، وبعد ما تقفل: أول شمعة 15 دقيقة تقفل فوق قمة شمعة السحب (دعم → كول)
-    أو تحت قاعها (مقاومة → بوت). يلغي: 15 دقيقة تكسر طرف ذيل السحب أو تقفل برا المستوى.
-    التنبيه بس لو آخر شمعة 15 دقيقة مقفلة هي أول كسر. r["sweep15"] = شمعة الـ15 دقيقة اللي فيها طرف الذيل."""
+    شمعة السحب على فريم القسم (c)، والكسر بإغلاق شمعة mins.
+    أول سحب (RES_FIRST_SWEEP / SUP_FIRST_SWEEP): أول شمعة سحب، والكسر بإغلاق تحت قاع الحركة اللي سحبت المقاومة (بوت)
+      أو فوق قمة الحركة اللي سحبت الدعم (كول). أي إغلاق برا المستوى (اليوم/الأسبوع) يلغي. الذيول المتكررة ما تلغي.
+    غير كذا مثل قبل: آخر شمعة سحب، والكسر ورا طرفها، ويلغي لو انكسر طرف ذيل السحب أو قفل برا المستوى.
+    التنبيه بس لو آخر شمعة mins مقفلة هي أول كسر. r["sweep15"] = شمعة الـ15 دقيقة اللي فيها طرف الذيل."""
     c = c[c.index >= start]
     if c.empty or c15 is None or c15.empty:
         return None
     fn = check_pwl_1h if side == "low" else check_pwh_1h
     wo = True if side == "low" else wick_only           # الدعم: الذيل بس تحت الدعم
-    for si in range(len(c) - 1, -1, -1):                # آخر شمعة سحب (ممكن تكون آخر شمعة مقفلة)
+    first = _first_sweep(side)
+    hi_side = side == "high"
+    if first and _closed_beyond(c15[c15.index >= start], lvl, side):
+        return None                                     # قفل برا المستوى (اليوم/الأسبوع) = المسار معاكس
+    order = range(len(c)) if first else range(len(c) - 1, -1, -1)
+    for si in order:
         r = fn(c.iloc[:si + 1], lvl, start, wick_only=wo)
         if not r:
             continue
@@ -1594,11 +1708,20 @@ def confirm_sweep_ltf(c, c15, lvl, start, side, wick_only=False, mins=15):
             return None
         ext = inside["Low"].astype(float).idxmin() if side == "low" else inside["High"].astype(float).idxmax()
         after = c15[c15.index >= r["end"]]
+        far = s_hi if hi_side else s_lo                 # أطرف نقطة من أول سحب لين الكسر (الوقف)
+        if first:
+            ref = _swing_ref(c15, start, c.index[si], r["end"], side)
         for j in range(len(after)):
             k = after.iloc[j]
             kh, kl, kc = float(k["High"]), float(k["Low"]), float(k["Close"])
             how = None
-            if side == "low":
+            if first:
+                if (kc > lvl) if hi_side else (kc < lvl):
+                    return None                         # إغلاق برا المستوى = يلغي
+                far = max(far, kh) if hi_side else min(far, kl)
+                if (kc < ref) if hi_side else (kc > ref):
+                    how = _first_how(side, _fr_txt(mins), kc, ref)
+            elif side == "low":
                 if kl < s_lo or kc < lvl:
                     return None                         # كسر قاع شمعة السحب أو قفل تحت الدعم
                 if kc > s_hi:
@@ -1614,6 +1737,8 @@ def confirm_sweep_ltf(c, c15, lvl, start, side, wick_only=False, mins=15):
                 r = dict(r)
                 r.update({"sweep_start": c.index[si], "sweep15": ext, "start": after.index[j],
                           "end": k["end"], "confirm_close": kc, "confirm_txt": "✅ التأكيد: " + how})
+                if first:
+                    r.update(_first_extra(side, far, ref))
                 return r
         return None
     return None
@@ -1668,11 +1793,11 @@ def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=Fals
     if trade:
         if side == "low":
             trade_lines = (f"\n📈 الاتجاه المتوقع: كول (صعود)"
-                           + (f"\n🛑 الوقف: تحت قاع شمعة السحب {r['low']:.2f}" if stop_wick
+                           + (f"\n🛑 الوقف: تحت قاع شمعة السحب {r.get('sweep_min', r['low']):.2f}" if stop_wick
                               else f"\n🛑 الوقف: الدعم {lvl:.2f}"))
         else:
             trade_lines = (f"\n📉 الاتجاه المتوقع: بوت (هبوط)"
-                           + (f"\n🛑 الوقف: فوق قمة شمعة السحب {r['high']:.2f}" if stop_wick
+                           + (f"\n🛑 الوقف: فوق قمة شمعة السحب {r.get('sweep_max', r['high']):.2f}" if stop_wick
                               else f"\n🛑 الوقف: المقاومة {lvl:.2f}"))
     return (f"{head}\nالسهم: ${t}\n{lvl_line}\n{wick}\n{close}\n{note}"
             f"{trade_lines}{_sweep_time_line(r)}\n"
@@ -1779,6 +1904,7 @@ def scan_pwl_4h(symbols, sent):
                     hits += 1
                     send_telegram(with_gamma(wkopt_message(t, side, lvl, lvl_day, r, opt, nth, ent), t, r["close"]),
                                   kind="sweep", sym=t)
+                    mark_weekly_dir(t, side, now, sent)     # الأسبوعي يحكم اتجاه اليومي باقي الأسبوع
                     if WKOPT_REALERT:
                         continue
                     break
@@ -1798,6 +1924,7 @@ def scan_pwl_4h(symbols, sent):
                                                           trade=True)
                                              + entry_txt(ent, side, r, "فريم 4 ساعات"), t, r["close"]),
                                   kind="sweep", sym=t)
+                    mark_weekly_dir(t, side, now, sent)
         except Exception as e:
             log(f"سحب دعم/مقاومة الأسبوع السابق: {t}: خطأ - {e}")
     free_memory()
@@ -1952,7 +2079,7 @@ def _pd4h_message(t, side, lvl, r, pd_lv, pw_lv):
         wick = f"ذيل الشمعة نزل لـ {r['low']:.2f}  (-{r['depth']:.2f}% تحت الدعم)"
         close = f"الإغلاق {r['close']:.2f} رجع فوق الدعم | الشمعة {color}"
         trade = ("📈 الاتجاه المتوقع: كول (صعود)\n"
-                 f"❌ كسر قاع شمعة السحب {r['low']:.2f} يفشل الاتجاه")
+                 f"❌ إغلاق تحت الدعم {lvl:.2f} يفشل الاتجاه | الوقف {r.get('sweep_min', r['low']):.2f}")
         note = ("أول لمس للدعم اليوم" if r["first_touch"] else
                 f"قبلها {r['closes_beyond']} شمعة قفلت تحت الدعم" if r["closes_beyond"] else
                 "لمس الدعم قبل وما قفل تحته")
@@ -1961,7 +2088,7 @@ def _pd4h_message(t, side, lvl, r, pd_lv, pw_lv):
         wick = f"ذيل الشمعة طلع لـ {r['high']:.2f}  (+{r['depth']:.2f}% فوق المقاومة)"
         close = f"الإغلاق {r['close']:.2f} رجع تحت المقاومة | الشمعة {color}"
         trade = ("📉 الاتجاه المتوقع: بوت (هبوط)\n"
-                 f"❌ كسر قمة شمعة السحب {r['high']:.2f} يفشل الاتجاه")
+                 f"❌ إغلاق فوق المقاومة {lvl:.2f} يفشل الاتجاه | الوقف {r.get('sweep_max', r['high']):.2f}")
         note = ("أول لمس للمقاومة اليوم" if r["first_touch"] else
                 f"قبلها {r['closes_beyond']} شمعة قفلت فوق المقاومة" if r["closes_beyond"] else
                 "لمس المقاومة قبل وما قفل فوقها")
@@ -2051,6 +2178,8 @@ def pd4h_check(t, df, now, sent):
         key = f"{t}-pd4h-{side}-w{_week_start(now):%Y%m%d}"   # تنبيه واحد بالأسبوع لكل جهة (دعم / مقاومة)
         if key in sent:
             continue
+        if weekly_blocks(t, side, now, sent, _sweep_ext(r, side), pw_lv):   # عكس اتجاه الأسبوعي
+            continue
         ent, ok, _ = ltf_entry(c4h, c15, r, side, "سحب اليوم السابق (4 ساعات)", t, CONFIRM_DAILY_MIN)
         if not ok:
             continue
@@ -2088,7 +2217,7 @@ def _pdh1h_message(t, side, lvl, lvl_day, pdc, r):
                 f"السهم هابط: تحت إغلاق أمس {pdc:.2f} ({chg})\n"
                 f"{lab}: {t1:%H:%M} - {t2:%H:%M} (توقيتك)\n\n"
                 f"📉 الاتجاه المتوقع: هابط\n"
-                f"❌ كسر قمة شمعة السحب {r['high']:.2f} يفشل الاتجاه")
+                f"❌ إغلاق فوق المقاومة {lvl:.2f} يفشل الاتجاه | الوقف {r.get('sweep_max', r['high']):.2f}")
     return (f"💧 سحب سيولة دعم اليوم السابق — فريم ساعة\n"
             f"السهم: ${t}\n"
             f"الدعم (قاع {lvl_day:%m-%d}): {lvl:.2f}\n"
@@ -2096,7 +2225,7 @@ def _pdh1h_message(t, side, lvl, lvl_day, pdc, r):
             f"السهم صاعد: فوق إغلاق أمس {pdc:.2f} ({chg})\n"
             f"{lab}: {t1:%H:%M} - {t2:%H:%M} (توقيتك)\n\n"
             f"📈 الاتجاه المتوقع: صاعد\n"
-            f"❌ كسر قاع شمعة السحب {r['low']:.2f} يفشل الاتجاه")
+            f"❌ إغلاق تحت الدعم {lvl:.2f} يفشل الاتجاه | الوقف {r.get('sweep_min', r['low']):.2f}")
 
 
 def pdh1h_check(t, df, now, sent):
@@ -2130,6 +2259,9 @@ def pdh1h_check(t, df, now, sent):
         key = f"{t}-pd{'h' if side == 'high' else 'l'}1h-{day0:%Y%m%d}"   # تنبيه واحد باليوم لكل سهم لكل جهة
         if key in sent:
             continue
+        if weekly_blocks(t, side, now, sent, _sweep_ext(r, side),
+                         prev_week_ext_levels(df, _week_start(now))):   # عكس اتجاه الأسبوعي
+            continue
         ent, ok, _ = ltf_entry(c1h, c15, r, side, "سحب اليوم السابق (ساعة)", t, CONFIRM_DAILY_MIN)
         if not ok:
             continue
@@ -2160,8 +2292,8 @@ def pdh1h_self_test():
     plain = df.copy()                                                           # بدون أوردر بلوك ولا CISD
     df.loc[pd.Timestamp("2026-11-20 09:00", tz=ny), ["Open", "Low"]] = [282.0, 281.9]   # شمعة 9 خضراء واضحة
     df.loc[pd.Timestamp("2026-11-20 09:45", tz=ny), ["High", "Close"]] = [284.2, 284.0] #   = أوردر بلوك هابط
-    for d in (df, plain):                                                       # شمعة 11 تقفل تحت قاع شمعة السحب
-        d.loc[pd.Timestamp("2026-11-20 11:45", tz=ny), ["Low", "Close"]] = [281.8, 282.0]
+    for d in (df, plain):                                                       # شمعة 11:45 تقفل تحت قاع الحركة اللي سحبت
+        d.loc[pd.Timestamp("2026-11-20 11:45", tz=ny), ["Low", "Close"]] = [281.0, 281.2]
     now = pd.Timestamp("2026-11-20 12:02", tz=ny)
     early = pd.Timestamp("2026-11-20 11:02", tz=ny)
     cut = lambda d: d[d.index < pd.Timestamp("2026-11-20 11:00", tz=ny)]
@@ -2197,7 +2329,7 @@ def pdh1h_self_test():
         su.loc[pd.Timestamp("2026-11-20 10:15", tz=ny), "Low"] = 281.2            # ذيل تحت القاع
         su.loc[pd.Timestamp("2026-11-20 09:00", tz=ny), ["Open", "High"]] = [286.5, 286.6]   # شمعة 9 حمراء
         su.loc[pd.Timestamp("2026-11-20 09:45", tz=ny), ["Low", "Close"]] = [284.4, 284.6]   #   = أوردر بلوك صاعد
-        su.loc[pd.Timestamp("2026-11-20 11:45", tz=ny), ["High", "Close"]] = [286.2, 286.0]  # كسر فوق قمة السحب
+        su.loc[pd.Timestamp("2026-11-20 11:45", tz=ny), ["High", "Close"]] = [287.2, 287.0]  # كسر فوق قمة الحركة 286.6
         got.clear()
         assert pdh1h_check("GOOGL", su, now, set()) == 1, "الدعم ما نبه"
         print("✅ دعم: ذيل 281.20 تحت قاع أمس 282 والإغلاق 285 فوقه وفوق إغلاق أمس 284 = تنبيه")
@@ -2205,6 +2337,19 @@ def pdh1h_self_test():
         dn = su.copy(); dn.loc[pd.Timestamp("2026-11-20 10:45", tz=ny), "Close"] = 283.5
         assert pdh1h_check("GOOGL", dn, now, set()) == 0
         print("✅ دعم بس الإغلاق تحت إغلاق أمس (مو صاعد) = ما فيه تنبيه")
+        wk = set(); mark_weekly_dir("GOOGL", "high", now, wk)                    # الأسبوعي بوت
+        assert pdh1h_check("GOOGL", su, now, set(wk)) == 0 and pdh1h_check("GOOGL", df, now, set(wk)) == 1
+        print("✅ الأسبوعي هابط ← الكول اليومي ما يرسل والبوت يرسل")
+        mark_weekly_dir("GOOGL", "low", now, wk)                                  # الأسبوعي غيّر لكول
+        assert pdh1h_check("GOOGL", df, now, set(wk)) == 0 and pdh1h_check("GOOGL", su, now, set(wk)) == 1
+        print("✅ الأسبوعي صاعد ← البوت اليومي ما يرسل والكول يرسل (آخر تنبيه أسبوعي يحكم)")
+        pwh = {"high": (286.0, None), "low": (270.0, None)}
+        assert weekly_blocks("GOOGL", "high", now, wk, 285.0, pwh)
+        assert not weekly_blocks("GOOGL", "high", now, wk, 286.1, pwh)
+        wk2 = set(); mark_weekly_dir("GOOGL", "high", now, wk2)
+        assert weekly_blocks("GOOGL", "low", now, wk2, 275.0, pwh)
+        assert not weekly_blocks("GOOGL", "low", now, wk2, 269.9, pwh)
+        print("✅ الاستثناء: سحب من مقاومة/دعم الأسبوع السابق يطلع حتى لو عكس الأسبوعي")
         _SMT_TODAY["20261120"] = "bear"
         assert pdh1h_check("GOOGL", su, now, set()) == 0
         print("✅ (14) قال هابط اليوم ← تنبيه الدعم (صاعد) ما يرسل")
@@ -2224,21 +2369,41 @@ def pdh1h_self_test():
 # ================== (17) سحب سيولة اليوم السابق + كسر فريم 15 دقيقة + عقد ==================
 def sw15_find(c, level, side):
     """c = شموع 15 دقيقة المقفلة لليوم (بالترتيب، فيها end).
-    side="high": سحب المقاومة ثم إغلاق تحت قاع شمعة السحب وتحت المقاومة → هابط.
-    side="low": سحب الدعم ثم إغلاق فوق قمة شمعة السحب وفوق الدعم → صاعد.
+    أول سحب (RES_FIRST_SWEEP / SUP_FIRST_SWEEP):
+      side="high": أول ذيل فوق المقاومة، ثم إغلاق تحت قاع الحركة اللي سحبت → هابط
+      side="low": أول ذيل تحت الدعم، ثم إغلاق فوق قمة الحركة اللي سحبت → صاعد
+      أي إغلاق برا المستوى = المسار معاكس، ما فيه تنبيه باقي اليوم | الوقف = أطرف نقطة بعد أول سحب
+    غير كذا مثل قبل: شمعة السحب = الأطرف، والكسر ورا طرفها.
     يرجع أول كسر بعد السحب أو None."""
     o, h, l, cl = (c[k].astype(float).tolist() for k in OHLC)
-    e = None                                           # شمعة السحب (الأطرف بعد التعدّي)
+    hi_side = side == "high"
+    first = _first_sweep(side)
+    e = None                                           # شمعة السحب
+    sw = None                                          # طرف الحركة اللي سحبت (مستوى الكسر)
     for j in range(len(cl)):
-        if side == "high":
+        if first:
+            if (cl[j] > level) if hi_side else (cl[j] < level):
+                return None                            # إغلاق برا المستوى = المسار معاكس باقي اليوم
+            brk = e is not None and ((cl[j] < sw) if hi_side else (cl[j] > sw))
+            new = e is None and ((h[j] > level) if hi_side else (l[j] < level))
+            if new:
+                lb = c.index[j] - pd.Timedelta(hours=RES_SWING_LOOKBACK_H)
+                win = [k for k in range(j + 1) if c.index[k] >= lb]
+                sw = min(l[k] for k in win) if hi_side else max(h[k] for k in win)
+        elif hi_side:
             brk = e is not None and cl[j] < l[e] and cl[j] < level
             new = h[j] > level and (e is None or h[j] >= h[e])
         else:
             brk = e is not None and cl[j] > h[e] and cl[j] > level
             new = l[j] < level and (e is None or l[j] <= l[e])
         if brk:
-            ext = h[e] if side == "high" else l[e]
-            return {"sweep_start": c.index[e], "ext": ext, "sw_high": h[e], "sw_low": l[e],
+            if first:
+                ext = max(h[e:j + 1]) if hi_side else min(l[e:j + 1])   # الوقف: أطرف نقطة بعد أول سحب
+            else:
+                ext = h[e] if hi_side else l[e]
+            return {"sweep_start": c.index[e], "ext": ext,
+                    "sw_high": sw if first and not hi_side else h[e],
+                    "sw_low": sw if first and hi_side else l[e],
                     "depth": abs(ext - level) / level * 100,
                     "start": c.index[j], "end": c["end"].iloc[j], "open": o[j], "close": cl[j]}
         if new:
@@ -2303,8 +2468,9 @@ def sw15_message(t, side, lvl, lvl_day, r, targets, opt, ent=None, rr=None):
              f"السهم: ${t}",
              f"المقاومة (قمة اليوم السابق): {lvl:.2f}  (يوم {lvl_day:%m-%d})",
              f"ذيل السحب طلع لـ {r['ext']:.2f}  (+{r['depth']:.2f}% فوق المقاومة)",
-             f"شمعة السحب: {t0:%H:%M} (توقيتك) | قاعها {r['sw_low']:.2f}",
-             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} تحت قاع شمعة السحب وتحت المقاومة | الشمعة {color}",
+             (f"شمعة السحب: {t0:%H:%M} (توقيتك) | قاع الحركة اللي سحبت {r['sw_low']:.2f}" if RES_FIRST_SWEEP
+              else f"شمعة السحب: {t0:%H:%M} (توقيتك) | قاعها {r['sw_low']:.2f}"),
+             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} تحت {'قاع الحركة اللي سحبت' if RES_FIRST_SWEEP else 'قاع شمعة السحب'} وتحت المقاومة | الشمعة {color}",
              "📉 الاتجاه المتوقع: بوت (هبوط)",
              f"🛑 الوقف: قمة السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
     else:
@@ -2312,10 +2478,11 @@ def sw15_message(t, side, lvl, lvl_day, r, targets, opt, ent=None, rr=None):
              f"السهم: ${t}",
              f"الدعم (قاع اليوم السابق): {lvl:.2f}  (يوم {lvl_day:%m-%d})",
              f"ذيل السحب نزل لـ {r['ext']:.2f}  (-{r['depth']:.2f}% تحت الدعم)",
-             f"شمعة السحب: {t0:%H:%M} (توقيتك) | قمتها {r['sw_high']:.2f}",
-             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} فوق قمة شمعة السحب وفوق الدعم | الشمعة {color}",
+             (f"شمعة السحب: {t0:%H:%M} (توقيتك) | قمة الحركة اللي سحبت {r['sw_high']:.2f}" if SUP_FIRST_SWEEP
+              else f"شمعة السحب: {t0:%H:%M} (توقيتك) | قمتها {r['sw_high']:.2f}"),
+             f"✅ الكسر: شمعة 15 دقيقة قفلت {entry:.2f} فوق {'قمة الحركة اللي سحبت' if SUP_FIRST_SWEEP else 'قمة شمعة السحب'} وفوق الدعم | الشمعة {color}",
              "📈 الاتجاه المتوقع: كول (صعود)",
-             f"🛑 الوقف: قاع السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
+             f"🛑 الوقف: أوطى قاع بعد السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
     risk = abs(entry - r["ext"])
     for i, (name, px) in enumerate(targets, 1):
         L.append(f"🎯 الهدف {i}: {name} {px:.2f}  ({(px / entry - 1) * 100:+.2f}%"
@@ -2372,9 +2539,13 @@ def sw15_check(t, df, now, sent):
             continue
         if SW15_MARKET_FILTER and market_blocks(side, now):
             continue
+        if weekly_blocks(t, side, now, sent, r["ext"], pw_lv):   # عكس اتجاه الأسبوعي (إلا من مستوى أسبوعي)
+            log(f"سحب اليوم السابق + كسر 15د: {t}: {'بوت' if side == 'high' else 'كول'} يومي عكس الأسبوعي — ما ينرسل")
+            continue
         put = side == "high"
         entry = r["close"]
-        rr = dict(r, low=r["sw_low"], high=r["sw_high"], confirm_close=entry)   # شكل wkopt_entry
+        rr = dict(r, low=r["sw_low"], high=r["sw_high"], confirm_close=entry,
+              **({"sweep_max": r["ext"]} if put else {"sweep_min": r["ext"]}))   # شكل wkopt_entry
         ent, ok = sweep_entry(c, rr, side, "سحب اليوم السابق + كسر 15د", t)
         if not ok:
             continue
@@ -2411,7 +2582,7 @@ def sw15_self_test():
     # اليوم: سحب المقاومة 10:30 (ذيل لـ 262 وقاع الشمعة 257) ثم شمعة 11:00 تقفل 256 تحت قاعها
     bars = {"09:45": (258, 259, 257.5, 258.5), "10:00": (258.5, 259.5, 258, 259),
             "10:15": (259, 259.8, 258.5, 259.2), "10:30": (259.2, 262.0, 257.0, 258.0),
-            "10:45": (258, 259, 257.2, 257.5), "11:00": (257.5, 257.8, 255.5, 256.0)}
+            "10:45": (258, 259, 257.2, 257.5), "11:00": (257.5, 257.8, 253.5, 254.0)}
     df = base.copy()
     for hm, v in bars.items():
         df.loc[pd.Timestamp(f"2026-11-27 {hm}", tz=ny), OHLC] = v
@@ -2436,33 +2607,94 @@ def sw15_self_test():
         assert picked[0] == (True, 250.0, 259.91), picked
         msg = got[0]
         assert "قمة السحب 262.00" in msg and "250.00" in msg and "245.00" in msg and "أعلى تمركز" in msg
-        print("✅ سحب قمة أمس 259.91 (ذيل 262) ثم إغلاق 256 تحت قاع شمعة السحب 257 = بوت")
+        print("✅ سحب قمة أمس 259.91 (ذيل 262) ثم إغلاق 254 تحت قاع الحركة اللي سحبت 254.5 = بوت")
         print("✅ العقد: سترايك بين الدعم 250 والمقاومة 259.91")
         print(msg + "\n")
         assert sw15_check("AMZN", df, now, {"AMZN-sw15-high-20261127"}) == 0
         print("✅ تنبيه واحد باليوم")
         nb = df.copy(); nb.loc[pd.Timestamp("2026-11-27 11:00", tz=ny), "Close"] = 257.4
         assert sw15_check("AMZN", nb, now, set()) == 0
-        print("✅ ما قفل تحت قاع شمعة السحب = ما فيه تنبيه")
+        print("✅ ما قفل تحت قاع الحركة = ما فيه تنبيه")
         late = pd.Timestamp("2026-11-27 12:00", tz=ny)
         assert sw15_check("AMZN", df, late, set()) == 0
         print("✅ كسر قديم (أكثر من 30 دقيقة) = ما فيه تنبيه")
         # الدعم: سحب قاع أمس 250 (ذيل 248) ثم إغلاق فوق قمة شمعة السحب
         up = base.copy()
         for hm, v in {"09:45": (252, 252.5, 251, 251.5), "10:00": (251.5, 251.8, 250.5, 251),
-                      "10:15": (251, 251.2, 248.0, 250.4), "10:30": (250.4, 252.6, 250.2, 252.3)}.items():
+                      "10:15": (251, 251.2, 248.0, 250.4), "10:30": (250.4, 255.9, 250.2, 255.7)}.items():
             up.loc[pd.Timestamp(f"2026-11-27 {hm}", tz=ny), OHLC] = v
         up = up[up.index < pd.Timestamp("2026-11-27 10:45", tz=ny)]
         got.clear(); picked.clear()
         assert sw15_check("AMZN", up, pd.Timestamp("2026-11-27 10:46", tz=ny), set()) == 1, "الدعم ما نبه"
         assert picked[0] == (False, 250.0, 259.91), picked
         assert "مقاومة يومية" in got[0] and "مقاومة أسبوعية" in got[0]
-        print("✅ سحب قاع أمس 250 (ذيل 248) ثم إغلاق 252.3 فوق قمة شمعة السحب = كول، الأهداف 259.91 ثم 266")
+        print("✅ سحب قاع أمس 250 (ذيل 248) ثم إغلاق 255.7 فوق قمة الحركة اللي سحبت 255.5 = كول، الأهداف 259.91 ثم 266")
         print(got[0])
         print("SW15 TEST OK")
     finally:
         with_gamma, send_telegram, sw15_pick_option = saved
         _TREND.update(trend_saved)
+
+
+def first_sweep_self_test():
+    """python short_bot.py --firstsweeptest — سحب المقاومة (مثل AMD 2 ديسمبر)، بدون نت:
+    أول قمة + الكسر تحت قاع الحركة اللي سحبت + الإغلاق فوق المقاومة يلغي الهبوط."""
+    ny = ZoneInfo(NY)
+    lvl = 434.50
+    #            (فتح، أعلى، أقل، إغلاق)
+    bars = [(429.0, 430.0, 427.04, 429.5),  # 04:00 قاع الحركة 427.04 (اللي انطلق منه السعر)
+            (429.5, 433.0, 429.2, 432.8),   # 04:15 صعود
+            (432.8, 435.2, 432.5, 434.0),   # 04:30 ← أول سحب: ذيل 435.2 وإغلاق تحت المقاومة
+            (434.0, 437.9, 433.6, 434.2),   # 04:45 سحب ثاني أعلى (437.9) وإغلاق تحت = ما يلغي
+            (434.2, 434.4, 431.0, 431.5),   # 05:00 نزول (تحت قاع شمعة السحب بس فوق قاع الحركة)
+            (431.5, 431.8, 428.0, 428.4),   # 05:15
+            (428.4, 428.6, 426.0, 427.9),   # 05:30 ذيل تحت 427.04 بس الإغلاق فوقه = ما فيه تأكيد
+            (427.9, 428.2, 426.3, 426.8)]   # 05:45 ← إغلاق تحت قاع الحركة 427.04 = بوت
+    idx = pd.date_range("2026-12-01 04:00", periods=len(bars), freq="15min", tz=ny)
+    df = pd.DataFrame(bars, columns=OHLC, index=idx)
+    df["end"] = df.index + pd.Timedelta(minutes=15)
+    df["n"] = 1
+    day0 = pd.Timestamp("2026-12-01 00:00", tz=ny)
+    # (17) فريم 15 دقيقة
+    for k in (5, 6, 7):
+        assert sw15_find(df.iloc[:k], lvl, "high") is None, k
+    print("✅ (17) كسر قاع شمعة السحب أو ذيل تحت قاع الحركة بدون إغلاق = ما فيه تنبيه")
+    r = sw15_find(df, lvl, "high")
+    assert r and r["sweep_start"] == idx[2] and r["sw_low"] == 427.04 and r["ext"] == 437.9, r
+    assert r["start"] == idx[7]
+    print("✅ (17) أول قمة 04:30، الكسر بإغلاق 426.80 تحت قاع الحركة 427.04 = بوت | الوقف 437.90")
+    up = df.copy(); up.iloc[3, up.columns.get_loc("Close")] = 435.0     # 04:45 قفلت فوق المقاومة
+    assert sw15_find(up, lvl, "high") is None
+    print("✅ (17) إغلاق فوق المقاومة = يلغي الهبوط باقي اليوم")
+    # (13)/(15): شمعة السحب على فريم ساعة (4-5)، والكسر على 15 دقيقة
+    c1h = to_frame(df[OHLC], 60, overnight=False)
+    c1h = c1h[c1h.index < pd.Timestamp("2026-12-01 05:00", tz=ny)]
+    for k in (5, 6, 7):
+        assert confirm_sweep_ltf(c1h, df.iloc[:k], lvl, day0, "high", mins=15) is None, k
+    r = confirm_sweep_ltf(c1h, df, lvl, day0, "high", mins=15)
+    assert r and r["swing_low"] == 427.04 and r["sweep_max"] == 437.9 and r["confirm_close"] == 426.8, r
+    print("✅ (13)(15) فريم ساعة: نفس الشي، البوت بس بالإغلاق تحت 427.04")
+    print("   " + r["confirm_txt"])
+    assert confirm_sweep_ltf(c1h, up, lvl, day0, "high", mins=15) is None
+    print("✅ (13)(15) إغلاق فوق المقاومة = يلغي الهبوط")
+    # الدعم بالعكس: أول قاع، والتأكيد بإغلاق فوق قمة الحركة اللي سحبت الدعم
+    inv = lambda x: round(860.0 - x, 2)
+    sup = pd.DataFrame([(inv(o_), inv(l_), inv(h_), inv(c_)) for o_, h_, l_, c_ in bars], columns=OHLC, index=idx)
+    sup["end"] = sup.index + pd.Timedelta(minutes=15)
+    sup["n"] = 1
+    slvl = inv(lvl)                                                        # 425.50
+    r = sw15_find(sup, slvl, "low")
+    assert r and r["sw_high"] == inv(427.04) and r["ext"] == inv(437.9) and r["start"] == idx[7], r
+    assert all(sw15_find(sup.iloc[:k], slvl, "low") is None for k in (5, 6, 7))
+    c1s = to_frame(sup[OHLC], 60, overnight=False)
+    c1s = c1s[c1s.index < pd.Timestamp("2026-12-01 05:00", tz=ny)]
+    r = confirm_sweep_ltf(c1s, sup, slvl, day0, "low", mins=15)
+    assert r and r["swing_high"] == inv(427.04) and r["sweep_min"] == inv(437.9), r
+    dn = sup.copy(); dn.iloc[3, dn.columns.get_loc("Close")] = slvl - 0.5    # قفل تحت الدعم
+    assert sw15_find(dn, slvl, "low") is None and confirm_sweep_ltf(c1s, dn, slvl, day0, "low", mins=15) is None
+    print(f"✅ الدعم: أول قاع، الكول بإغلاق فوق قمة الحركة {inv(427.04):.2f} | الإغلاق تحت الدعم يلغي الصعود")
+    print("   " + r["confirm_txt"])
+    print("FIRST SWEEP TEST OK")
 
 
 PD4H_TEST_ID = "1"   # رسالة تجريبية مرة وحدة بعد الرفع — غيّر الرقم لو تبي وحدة ثانية
@@ -3116,7 +3348,7 @@ def wkopt_entry(c, r, side):
         return None
     o, h, l, cl = (c[k].astype(float).tolist() for k in OHLC)
     bull = side == "low"
-    stop = r["low"] if bull else r["high"]
+    stop = r.get("sweep_min", r["low"]) if bull else r.get("sweep_max", r["high"])
     px = float(r.get("confirm_close", cl[ji]))
     against = (lambda k: cl[k] < o[k]) if bull else (lambda k: cl[k] > o[k])   # شمعة عكس الاتجاه
     out = {"ob": None, "cisd": None, "zone": None}
@@ -3182,7 +3414,7 @@ def entry_txt(ent, side, r, frame):
 def _entry_lines(ent, side, r, opt=None, frame=None):
     frame = ent.get("frame") or frame or WKOPT_FRAME_TXT
     bull = side == "low"
-    stop = r["low"] if bull else r["high"]
+    stop = r.get("sweep_min", r["low"]) if bull else r.get("sweep_max", r["high"])
     L = []
     if ent.get("zone"):
         lo, hi, src, inside = ent["zone"]
@@ -4769,7 +5001,7 @@ def algo_self_test():
 #   كل أسماء هالقسم تبدأ بـ GS_ / gs_ عشان ما تتعارض مع قاما سحب السيولة فوق
 ENABLE_GAMMA_SCAN = True
 GAMMA_SCAN_SYMBOLS = ([s.strip().upper() for s in os.environ.get("GAMMA_SYMBOLS", "").split(",") if s.strip()]
-                      or ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL"])
+                      or ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "LITE", "STX", "AVGO", "LLY", "CRM", "QQQ", "SPY"])
 GS_SEND_ON_START = True          # يرسل التقرير أول ما يشتغل البوت (لو ما انرسل اليوم)
 GS_START_ID = "1"                # غيّر الرقم عشان يعيد تقرير التشغيل بعد الرفع حتى لو انرسل اليوم
 GS_DAILY_AT_NY = (8, 30)         # التقرير اليومي من 8:30 الصبح نيويورك
@@ -5378,6 +5610,9 @@ def main():
         return
     if "--pd4htest" in sys.argv:
         pd4h_self_test()
+        return
+    if "--firstsweeptest" in sys.argv:
+        first_sweep_self_test()
         return
     if "--sw15test" in sys.argv:
         sw15_self_test()

@@ -102,6 +102,13 @@
     - لكل سهم: صورة شارت السترايكات + صافي القاما، أقوى تمركز، جدار الكول/البوت، الانقلاب
     - الأسهم: AAPL TSLA META MSFT NVDA AMD GOOGL LITE STX AVGO LLY CRM QQQ SPY (أو متغير GAMMA_SYMBOLS) | ENABLE_GAMMA_SCAN = False يطفيه
 
+(19) صفقات الأوبشن الكبيرة - قائمة FLOW_SYMBOLS - بث ألباكا اللحظي (OPRA) (منقول من gap_scanner)
+    - كل صفقة أوبشن بريميومها مليون$ وفوق (FLOW_MIN_PREMIUM) على الأسهم المختارة
+    - تنفيذات نفس العقد خلال ثانية = صفقة وحدة: بلوك / سبليت / سويب (أكثر من بورصة)
+    - بالتنبيه: العقد، العدد والسعر، البريميوم، بيد/أسك، سعر السهم، داخل/خارج المال، العقود المفتوحة
+    - وقت السوق بس (9:25 - 4:15 نيويورك) | ENABLE_FLOW = False يطفيه | --flowtest تجربة بدون نت
+    - ⚠️ ألباكا يسمح ببث أوبشن واحد بس لكل حساب: لو gap_scanner شغال بنفس المفاتيح طفّه هناك
+
 التشغيل:
   pip install yfinance pandas requests lxml matplotlib
   python short_bot.py               # يشتغل باستمرار
@@ -559,6 +566,28 @@ ALGO_ICE_MIN_SIZE = 1                     # أقل حجم للصفقة: سهم �
 ALGO_ICE_MAX_SIZE = 10                    # أعلى حجم للصفقة: 10 أسهم
 ALGO_ICE_MAX_GAP_SEC = 2                  # "وقت قصير": أكثر من كذا ثانية بين صفقتين = تنقطع السلسلة
 ALGO_ICE_REALERT_MIN = 5                  # ما يعيد التنبيه لنفس السهم ونفس الحجم والسعر قبل كذا دقيقة
+
+# ---- (19) صفقات الأوبشن الكبيرة (منقول من gap_scanner) - بث ألباكا اللحظي ----
+#   يحتاج فيد OPRA (موجود في باقة Algo Trader Plus) | ألباكا يسمح ببث أوبشن واحد بس لكل حساب
+#   "صاعدة/هابطة" تقدير من مكان التنفيذ (بيد/أسك)، ما يعرف إذا الصفقة فتح ولا قفل مركز
+ENABLE_FLOW = True               # True = شغال | False = مطفي
+# الأسهم: القائمة القديمة (9 أسهم) عشان البث ما يتعدى حد العقود في ألباكا، أو متغير FLOW_SYMBOLS في Railway
+FLOW_SYMBOLS = ([s.strip().upper() for s in os.environ.get("FLOW_SYMBOLS", "").split(",") if s.strip()]
+                or ["META", "AMD", "AMZN", "GOOGL", "MSFT", "TSLA", "NVDA", "MU", "WDC"])
+FLOW_MIN_PREMIUM = float(os.environ.get("FLOW_MIN_PREMIUM", "1000000"))  # أقل بريميوم للتنبيه ($) — كان 500 ألف
+# ---- فلتر التنبيهات (2 ديسمبر 2026): قليلة ومفيدة ----
+FLOW_AGGRESSIVE_ONLY = True      # بس الصفقات المستعجلة (عند/قرب الأسك أو البيد) — يشيل اللي بالنص أو بدون سعر
+FLOW_OPEN_ONLY = True            # بس فتح مركز جديد (العدد أكبر من العقود المفتوحة أمس)
+FLOW_HUGE_PREMIUM = 3_000_000    # صفقة بريميومها كذا وفوق تنرسل حتى لو مو فتح مركز
+FLOW_MIN_DTE = 2                 # يشيل عقود اليوم وبكرة (0-1 يوم: مضاربة وتحوّط سريع)
+FLOW_ONE_PER_CONTRACT = True     # تنبيه واحد لكل عقد باليوم
+FLOW_MAX_PER_SYMBOL_DAY = 3      # أقصى تنبيهات لكل سهم باليوم (الأكبر أول ما يوصل) | 0 = بدون حد
+FLOW_FEED = os.environ.get("FLOW_FEED", "opra").lower()   # opra = لحظي كامل | indicative = مجاني ومو كامل
+FLOW_MAX_DTE = 60                # العقود اللي تنتهي خلال كذا يوم
+FLOW_STRIKE_RANGE_PCT = 20       # السترايكات داخل ±كذا % من السعر
+FLOW_AGG_SEC = 1.0               # تنفيذات نفس العقد خلال هالمدة = صفقة وحدة
+FLOW_SESSION_NY = ((9, 25), (16, 15))   # البث يفتح بهالوقت بس (نيويورك)
+FLOW_SUB_CHUNK = 1000            # كم عقد بكل رسالة اشتراك
 
 # ---- المحتوى التعليمي ----
 ADD_EDUCATION = False            # الشرح التعليمي تحت التنبيهات: False = محذوف (رسائل أقصر) | True = يرجع
@@ -5597,6 +5626,382 @@ def idxg_self_test():
         gs_get_spot, gs_get_chain = saved
 
 
+# ================== (19) صفقات الأوبشن الكبيرة - بث ألباكا اللحظي ==================
+_FLOW_OCC = re.compile(r"^([A-Z.]+)(\d{6})([CP])(\d{8})$")
+_FLOW_OI = {}        # رمز العقد -> العقود المفتوحة (أمس) أو None
+_FLOW_BUF = {}       # رمز العقد -> [وقت الوصول، [(وقت، سعر، عدد، بورصة)]]
+_FLOW_SPOTS = {}
+_FLOW_TRADING_URLS = [u for u in (os.environ.get("ALPACA_TRADING_URL"), "https://api.alpaca.markets",
+                                  "https://paper-api.alpaca.markets") if u]
+
+
+def _flow_parse(sym):
+    """AAPL261127C00335000 -> (AAPL, 2026-11-27, كول؟, 335.0)"""
+    m = _FLOW_OCC.match(sym or "")
+    if not m:
+        return None
+    root, d, cp, k = m.groups()
+    return root, datetime.strptime(d, "%y%m%d").date(), cp == "C", int(k) / 1000
+
+
+def _flow_session(now=None):
+    now = now or pd.Timestamp.now(tz=NY)
+    return now.weekday() < 5 and FLOW_SESSION_NY[0] <= (now.hour, now.minute) < FLOW_SESSION_NY[1]
+
+
+def _flow_spots(symbols):
+    out = {}
+    try:
+        _alpaca_wait()
+        js = _alpaca_data_get("/v2/stocks/snapshots", {"symbols": ",".join(symbols), "feed": ALGO_FEED})
+        for s, sn in (js or {}).items():
+            sn = sn or {}
+            p = (sn.get("latestTrade") or {}).get("p") or (sn.get("dailyBar") or {}).get("c")
+            if p:
+                out[s] = float(p)
+    except Exception as e:
+        log(f"صفقات الأوبشن: ما قدرت أجيب أسعار الأسهم: {e}")
+    return out
+
+
+def _flow_spot(root):
+    try:
+        _alpaca_wait()
+        return float(_alpaca_data_get(f"/v2/stocks/{root}/trades/latest", {"feed": ALGO_FEED})["trade"]["p"])
+    except Exception:
+        return _FLOW_SPOTS.get(root)
+
+
+def _flow_quote(sym):
+    """(بيد، أسك) آخر سعر للعقد أو (None, None)."""
+    try:
+        _alpaca_wait()
+        q = (_alpaca_data_get("/v1beta1/options/quotes/latest",
+                              {"symbols": sym, "feed": FLOW_FEED}).get("quotes") or {}).get(sym) or {}
+        return q.get("bp"), q.get("ap")
+    except Exception as e:
+        log(f"صفقات الأوبشن: ما قدرت أجيب سعر {sym}: {e}")
+        return None, None
+
+
+def _flow_contracts(sym, spot):
+    """{رمز العقد: العقود المفتوحة} ضمن الانتهاء والسترايكات. من Trading API (فيه العقود المفتوحة)،
+    ولو المفاتيح ما تشتغل عليه يرجع لسناب شوت البيانات (بدون العقود المفتوحة)."""
+    today = pd.Timestamp.now(tz=NY).date()
+    d2 = today + timedelta(days=FLOW_MAX_DTE)
+    lo, hi = spot * (1 - FLOW_STRIKE_RANGE_PCT / 100), spot * (1 + FLOW_STRIKE_RANGE_PCT / 100)
+    hdr = {"APCA-API-KEY-ID": ALPACA_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET}
+    base = {"underlying_symbols": sym, "status": "active", "limit": 10000,
+            "expiration_date_gte": today.isoformat(), "expiration_date_lte": d2.isoformat(),
+            "strike_price_gte": f"{lo:.2f}", "strike_price_lte": f"{hi:.2f}"}
+    for url in _FLOW_TRADING_URLS:
+        out, p = {}, dict(base)
+        try:
+            for _ in range(20):
+                r = requests.get(f"{url}/v2/options/contracts", headers=hdr, params=p, timeout=30)
+                if r.status_code in (401, 403):
+                    break                                  # المفاتيح لحساب ثاني (حقيقي/تجريبي)
+                r.raise_for_status()
+                js = r.json()
+                for c in js.get("option_contracts") or []:
+                    try:
+                        out[c["symbol"]] = int(float(c.get("open_interest") or 0))
+                    except (TypeError, ValueError):
+                        out[c["symbol"]] = None
+                tok = js.get("next_page_token")
+                if not tok:
+                    break
+                p["page_token"] = tok
+            if out:
+                return out
+        except Exception as e:
+            log(f"صفقات الأوبشن: {sym}: العقود من {url}: {e}")
+    out, tok = {}, None
+    try:
+        for _ in range(30):
+            p = {"feed": "indicative", "limit": 1000, "expiration_date_gte": today.isoformat(),
+                 "expiration_date_lte": d2.isoformat(), "strike_price_gte": f"{lo:.2f}",
+                 "strike_price_lte": f"{hi:.2f}"}
+            if tok:
+                p["page_token"] = tok
+            _alpaca_wait()
+            js = _alpaca_data_get(f"/v1beta1/options/snapshots/{sym}", p)
+            out.update({s: None for s in (js.get("snapshots") or {})})
+            tok = js.get("next_page_token")
+            if not tok:
+                break
+    except Exception as e:
+        log(f"صفقات الأوبشن: {sym}: سناب شوت: {e}")
+    return out
+
+
+def _flow_side(price, bid, ask):
+    """A = عند الأسك (شاري مستعجل)، B = عند البيد (بايع مستعجل)."""
+    if not bid or not ask or ask < bid:
+        return "?", "ما فيه سعر بيد/أسك"
+    if price >= ask:
+        return "A", "عند الأسك أو فوقه"
+    if price <= bid:
+        return "B", "عند البيد أو تحته"
+    mid = (bid + ask) / 2
+    if price > mid:
+        return "AA", "أقرب للأسك"
+    if price < mid:
+        return "BB", "أقرب للبيد"
+    return "M", "بالنص"
+
+
+def _flow_sentiment(is_call, side):
+    buy, sell = side in ("A", "AA"), side in ("B", "BB")
+    if not (buy or sell):
+        return "⚪ محايدة"
+    return "🟢 صاعدة" if (is_call and buy) or (not is_call and sell) else "🔴 هابطة"
+
+
+def _flow_message(sym, prints, spot, bid, ask, oi):
+    """prints = [(وقت، سعر، عدد، بورصة)]"""
+    root, exp, is_call, k = _flow_parse(sym)
+    size = sum(p[2] for p in prints)
+    prem = sum(p[1] * p[2] * 100 for p in prints)
+    avg = prem / (size * 100)
+    exch = sorted({str(p[3]) for p in prints})
+    kind = "SWEEP 🧹" if len(exch) > 1 else ("SPLIT" if len(prints) > 1 else "BLOCK")
+    side, side_txt = _flow_side(avg, bid, ask)
+    t = pd.Timestamp(prints[0][0])
+    t = t.tz_localize("UTC") if t.tzinfo is None else t
+    dte = (exp - t.tz_convert(NY).date()).days
+    L = ["🐋 صفقة أوبشن كبيرة" if SYMBOL_FIRST else f"🐋 صفقة أوبشن كبيرة — ${root}",   # الرمز يطلع أول سطر
+         f"{'كول' if is_call else 'بوت'} {k:g} | انتهاء {exp} ({dte} يوم)",
+         f"{size:,} عقد @ {avg:.2f} ({side} — {side_txt})",
+         f"💰 البريميوم: {_fmt_usd(prem)}"]
+    if bid and ask:
+        L.append(f"بيد/أسك: {bid:.2f} / {ask:.2f}")
+    if spot:
+        diff = (spot - k) if is_call else (k - spot)
+        L.append(f"السهم: {spot:.2f} — {'داخل المال' if diff > 0 else 'خارج المال'} بـ {abs(diff):.2f}"
+                 f" ({abs(diff) / spot * 100:.1f}%)")
+    L.append(f"النوع: {kind} ({len(prints)} تنفيذ، بورصات: {' '.join(exch)})")
+    if oi is not None:
+        L.append(f"العقود المفتوحة (أمس): {oi:,}")
+        if size > oi:
+            L.append("🆕 الحجم أكبر من المفتوح = غالباً فتح مركز جديد")
+    L.append(f"القراءة: {_flow_sentiment(is_call, side)} (تقدير — ممكن يكون قفل مركز أو تحوّط)")
+    L.append(f"🕒 {t.tz_convert(NY):%I:%M:%S %p} نيويورك | {t.tz_convert(LOCAL_TZ):%I:%M %p} توقيتك")
+    return "\n".join(L)
+
+
+def _flow_add(sym, t, price, size, exch):
+    b = _FLOW_BUF.get(sym)
+    if b is None:
+        _FLOW_BUF[sym] = [time.monotonic(), [(t, price, size, exch)]]
+    else:
+        b[1].append((t, price, size, exch))
+
+
+_FLOW_SENT = {"day": None, "contracts": set(), "per_sym": {}}
+
+
+def _flow_worth(sym, prints, parsed, bid, ask):
+    """فلتر "قليلة ومفيدة": يرجع (ينرسل؟، السبب لو لا)."""
+    size = sum(p[2] for p in prints)
+    prem = sum(p[1] * p[2] * 100 for p in prints)
+    t = pd.Timestamp(prints[0][0])
+    t = t.tz_localize("UTC") if t.tzinfo is None else t
+    day = t.tz_convert(NY).date()
+    if _FLOW_SENT["day"] != day:
+        _FLOW_SENT.update(day=day, contracts=set(), per_sym={})
+    if (parsed[1] - day).days < FLOW_MIN_DTE:
+        return False, "عقد قريب الانتهاء"
+    if FLOW_AGGRESSIVE_ONLY and _flow_side(prem / (size * 100), bid, ask)[0] not in ("A", "AA", "B", "BB"):
+        return False, "مو مستعجلة (بالنص أو بدون بيد/أسك)"
+    oi = _FLOW_OI.get(sym)
+    if FLOW_OPEN_ONLY and prem < FLOW_HUGE_PREMIUM and (oi is None or size <= oi):
+        return False, "مو فتح مركز جديد"
+    if FLOW_ONE_PER_CONTRACT and sym in _FLOW_SENT["contracts"]:
+        return False, "العقد انرسل اليوم"
+    root = parsed[0]
+    if FLOW_MAX_PER_SYMBOL_DAY and _FLOW_SENT["per_sym"].get(root, 0) >= FLOW_MAX_PER_SYMBOL_DAY:
+        return False, "وصل حد السهم اليوم"
+    return True, ""
+
+
+def _flow_flush(force=False, quote_fn=None, spot_fn=None):
+    """يرسل الصفقات اللي خلصت نافذة التجميع وبريميومها فوق الحد وتعدّت الفلتر. يرجع كم تنبيه."""
+    quote_fn, spot_fn = quote_fn or _flow_quote, spot_fn or _flow_spot
+    now, sent = time.monotonic(), 0
+    for sym in [s for s, b in _FLOW_BUF.items() if force or now - b[0] >= FLOW_AGG_SEC]:
+        _, prints = _FLOW_BUF.pop(sym)
+        if sum(p[1] * p[2] * 100 for p in prints) < FLOW_MIN_PREMIUM:
+            continue
+        parsed = _flow_parse(sym)
+        if not parsed:
+            continue
+        try:
+            bid, ask = quote_fn(sym)
+            ok, why = _flow_worth(sym, prints, parsed, bid, ask)
+            if not ok:
+                log(f"صفقات الأوبشن: {sym} {_fmt_usd(sum(p[1] * p[2] * 100 for p in prints))} — ما انرسلت: {why}")
+                continue
+            _FLOW_SENT["contracts"].add(sym)
+            _FLOW_SENT["per_sym"][parsed[0]] = _FLOW_SENT["per_sym"].get(parsed[0], 0) + 1
+            send_telegram(_flow_message(sym, prints, spot_fn(parsed[0]), bid, ask, _FLOW_OI.get(sym)),
+                          kind="flow", sym=parsed[0])
+            sent += 1
+        except Exception as e:
+            log(f"صفقات الأوبشن: تنبيه {sym}: {e}")
+    return sent
+
+
+def _flow_load():
+    global _FLOW_SPOTS
+    _FLOW_SPOTS = _flow_spots(FLOW_SYMBOLS)
+    _FLOW_OI.clear()
+    for s in FLOW_SYMBOLS:
+        if s not in _FLOW_SPOTS:
+            log(f"صفقات الأوبشن: {s}: ما لقيت سعر السهم")
+            continue
+        c = _flow_contracts(s, _FLOW_SPOTS[s])
+        _FLOW_OI.update(c)
+        log(f"صفقات الأوبشن: {s} {_FLOW_SPOTS[s]:.2f}: {len(c)} عقد")
+    log(f"صفقات الأوبشن: المجموع {len(_FLOW_OI)} عقد")
+
+
+def _flow_libs():
+    """msgpack و websocket-client - لو مو مثبتة يثبتها لحاله."""
+    try:
+        import msgpack, websocket
+    except ImportError:
+        import subprocess
+        log("صفقات الأوبشن: أثبّت websocket-client و msgpack ...")
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "websocket-client", "msgpack"], check=False)
+        import msgpack, websocket
+    return msgpack, websocket
+
+
+class _FlowFatal(Exception):
+    pass
+
+
+def _flow_stream():
+    """يفتح البث لين تخلص الجلسة أو ينقطع."""
+    msgpack, websocket = _flow_libs()
+    BIN = websocket.ABNF.OPCODE_BINARY
+    ws = websocket.create_connection(f"wss://stream.data.alpaca.markets/v1beta1/{FLOW_FEED}", timeout=15,
+                                     header=["Content-Type: application/msgpack"])
+    try:
+        def recv():
+            data = ws.recv()
+            if isinstance(data, str):
+                data = data.encode()
+            m = msgpack.unpackb(data, timestamp=3, raw=False)
+            return m if isinstance(m, list) else [m]
+
+        def check(msgs):
+            for m in msgs:
+                if m.get("T") == "error":
+                    code, msg = m.get("code"), m.get("msg")
+                    if code in (401, 402, 405, 406, 409):
+                        raise _FlowFatal(f"{code} {msg}")
+                    log(f"صفقات الأوبشن: خطأ من ألباكا {code} {msg}")
+
+        recv()                                                     # connected
+        ws.send(msgpack.packb({"action": "auth", "key": ALPACA_KEY, "secret": ALPACA_SECRET}), BIN)
+        check(recv())
+        syms = sorted(_FLOW_OI)
+        for i in range(0, len(syms), FLOW_SUB_CHUNK):
+            ws.send(msgpack.packb({"action": "subscribe", "trades": syms[i:i + FLOW_SUB_CHUNK]}), BIN)
+        log(f"صفقات الأوبشن: ✅ البث شغال على {len(syms)} عقد ({FLOW_FEED}) - الحد {_fmt_usd(FLOW_MIN_PREMIUM)}")
+        ws.settimeout(1)
+        while _flow_session():
+            try:
+                msgs = recv()
+            except websocket.WebSocketTimeoutException:
+                msgs = []
+            check(msgs)
+            for m in msgs:
+                if m.get("T") == "t":
+                    _flow_add(m["S"], m.get("t") or datetime.now(timezone.utc), float(m["p"]),
+                              int(m["s"]), m.get("x", "?"))
+            _flow_flush()
+        _flow_flush(force=True)
+    finally:
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+
+def flow_run_forever():
+    if not (ALPACA_KEY and ALPACA_SECRET):
+        log("صفقات الأوبشن: ❌ يحتاج ALPACAAPIKEY و ALPACASECRETKEY - القسم مطفي")
+        return
+    log(f"صفقات الأوبشن الكبيرة: بدأ - {', '.join(FLOW_SYMBOLS)} | الحد {_fmt_usd(FLOW_MIN_PREMIUM)}")
+    loaded_day, wait, warned = None, 5, set()
+    while True:
+        try:
+            if not _flow_session():
+                time.sleep(30)
+                continue
+            today = pd.Timestamp.now(tz=NY).date()
+            if loaded_day != today or not _FLOW_OI:
+                _flow_load()
+                loaded_day = today
+            if not _FLOW_OI:
+                time.sleep(300)
+                continue
+            _flow_stream()
+            wait = 5
+        except _FlowFatal as e:
+            log(f"صفقات الأوبشن: ألباكا رفض البث: {e}")
+            if str(e)[:3] not in warned:
+                warned.add(str(e)[:3])
+                send_telegram("⚠️ صفقات الأوبشن الكبيرة واقفة: ألباكا رفض البث\n"
+                              f"السبب: {e}\n"
+                              "406 = فيه بوت ثاني فاتح بث أوبشن بنفس المفاتيح | "
+                              "409 = الاشتراك ما فيه OPRA | 405 = عقود كثيرة (قلل الأسهم أو FLOW_MAX_DTE)")
+            time.sleep(300)
+        except Exception as e:
+            log(f"صفقات الأوبشن: خطأ {e} - أعيد بعد {wait} ثانية")
+            time.sleep(wait)
+            wait = min(wait * 2, 300)
+
+
+def flow_self_test():
+    """python short_bot.py --flowtest — يجرب التجميع والرسالة على صفقات وهمية بدون نت."""
+    global SHOW_SECTOR
+    t = datetime(2026, 11, 27, 18, 13, 5, tzinfo=timezone.utc)
+    assert _flow_parse("AAPL261127C00335000") == ("AAPL", datetime(2026, 11, 27).date(), True, 335.0)
+    assert _flow_parse("GOOGL261204P00300500")[3] == 300.5
+    _FLOW_OI.update({"AAPL261127C00335000": 576, "NVDA261218P00180000": 1200})
+    _flow_add("AAPL261127C00335000", t, 23.28, 200, "C")      # 698 ألف = تحت الحد (مليون) ما تنرسل
+    _flow_add("AAPL261127C00335000", t, 23.28, 100, "C")
+    _flow_add("TSLA261218C00400000", t, 12.00, 1500, "C")     # 1.8 مليون بس بالنص = ما تنرسل
+    _FLOW_OI["TSLA261218C00400000"] = 100
+    _flow_add("NVDA261218P00180000", t, 6.10, 800, "C")       # سويب على الأسك وأكبر من المفتوح
+    _flow_add("NVDA261218P00180000", t, 6.10, 600, "I")
+    _flow_add("NVDA261218P00180000", t, 6.15, 400, "X")
+    _flow_add("MSFT261218C00500000", t, 1.00, 5, "C")         # صغيرة = ما تنرسل
+    quotes = {"AAPL261127C00335000": (21.90, 24.75), "NVDA261218P00180000": (5.95, 6.10),
+              "TSLA261218C00400000": (11.50, 12.50)}
+    saved, SHOW_SECTOR = SHOW_SECTOR, False
+    try:
+        n = _flow_flush(force=True, quote_fn=lambda s: quotes.get(s, (None, None)),
+                        spot_fn=lambda r: {"AAPL": 358.99, "NVDA": 176.40, "TSLA": 390.0}[r])
+    finally:
+        SHOW_SECTOR = saved
+    assert n == 1, n                                          # NVDA بس: 1.1 مليون + عند الأسك + فتح مركز
+    _flow_add("NVDA261218P00180000", t, 6.10, 2000, "C")       # نفس العقد مرة ثانية = ما تنرسل
+    assert _flow_flush(force=True, quote_fn=lambda s: quotes.get(s, (None, None)),
+                       spot_fn=lambda r: 176.40) == 0
+    print("✅ فلتر الأوبشن: تحت مليون / بالنص / نفس العقد مرتين = ما تنرسل")
+    assert _flow_side(23.28, 21.90, 24.75)[0] == "BB" and _flow_side(6.10, 5.95, 6.10)[0] == "A"
+    assert _flow_sentiment(True, "B") == "🔴 هابطة" and _flow_sentiment(False, "B") == "🟢 صاعدة"
+    assert _flow_session(pd.Timestamp("2026-11-30 10:00", tz=NY))
+    assert not _flow_session(pd.Timestamp("2026-11-28 10:00", tz=NY))       # سبت
+    print("FLOW TEST OK")
+
+
+
 def main():
     if "--algotest" in sys.argv:
         algo_self_test()
@@ -5650,6 +6055,9 @@ def main():
         syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or GAMMA_SCAN_SYMBOLS
         gs_send_report(syms, prefix="🧪 تجربة\n", send="--send" in sys.argv, save_dir=".")
         return
+    if "--flowtest" in sys.argv:
+        flow_self_test()
+        return
     once = "--once" in sys.argv
     _load_chats()
     discover_groups()
@@ -5685,6 +6093,8 @@ def main():
                                   (WATCH_IFVG_4H, "4 ساعات 24 ساعة"),
                                   (WATCH_IFVG_4H_EXT, "4 ساعات ممدد")) if on]
             pw4h_txt += f" + الإنفيرجن IFVG قائمة المراقبة فريم {' و'.join(fr)} ({len(WATCH_SYMBOLS)} رمز)"
+        if ENABLE_FLOW and ENABLE_ALGO:
+            pw4h_txt += f" + صفقات الأوبشن الكبيرة ({len(FLOW_SYMBOLS)} سهم، {_fmt_usd(FLOW_MIN_PREMIUM)} وفوق)"
         send_telegram("🧪 رسالة اختبار - بوت الشورت اشتغل\n"
                       "الأقسام: " + ("نزول الشورت المتاح 90% + " if ENABLE_BORROW_DROP else "") + "خوارزميات التقطيع"
                       + (" + خوارزميات البني ستوك" if ALGO_PENNY else "")
@@ -5707,6 +6117,9 @@ def main():
             threading.Thread(target=idxg_run_forever, daemon=True, name="idx_gamma").start()
         if ENABLE_GAMMA_SCAN:    # (16) سكنر القاما - تقرير يومي 8:30 الصبح نيويورك
             threading.Thread(target=gamma_run_forever, daemon=True, name="gamma_scan").start()
+
+        if ENABLE_FLOW:          # (19) صفقات الأوبشن الكبيرة (بث ألباكا)
+            threading.Thread(target=flow_run_forever, daemon=True, name="flow").start()
 
     pwl_last = 0.0
     ifvg_last = None

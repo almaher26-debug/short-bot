@@ -93,7 +93,8 @@
     - تنبيه واحد باليوم لكل سهم لكل جهة | ENABLE_SW15 = False يطفيه
 
 (21) سحب سيولة اليوم السابق (ساعة) + كسر هيكل 15 دقيقة + اختبار الأوردر بلوك - أسهم القسم (13)
-    - سحب قمة/قاع اليوم السابق بشمعة ساعة ← كسر هيكل على 15 دقيقة (نفس 15) ← التنبيه لما السعر يرجع
+    - سحب قمة/قاع اليوم السابق بشمعة ساعة ← كسر هيكل بإغلاق شمعة ساعة ورا افتتاح أول شمعة بالسلسلة المتراصة
+      اللي سحبت (SWOB_BREAK_1H، 7 ديسمبر 2026 | False = الكسر على 15 دقيقة مثل قبل) ← التنبيه لما السعر يرجع
       يختبر منطقة الدخول (الأوردر بلوك / CISD) أو 50% فيبوناتشي
     - التحيز لليوم التالي: الاختبار يقدر يصير بنفس يوم الإعداد أو باليوم اللي بعده
     - الوقف طرف ذيل السحب | الأهداف مثل (17) | ENABLE_SWOB = False يطفيه
@@ -2807,6 +2808,13 @@ SWOB_OPT_MAX_COST = 400.0        # سعر العقد كامل (الأسك × 100
 SWOB_OPT_MIN_VOLUME = 500        # حجم التداول فوق 500
 SWOB_OPT_MIN_OI = 1000           # العقود المفتوحة فوق 1000
 SWOB_OPT_MAX_IV = 1.0            # IV أقل من 100%
+SWOB_BREAK_1H = True             # (7 ديسمبر 2026) True = كسر الهيكل بإغلاق شمعة ساعة فوق افتتاح أول شمعة
+                                 #   بالسلسلة البيعية المتراصة اللي سحبت الدعم (أو تحت افتتاح أول شمعة بالسلسلة
+                                 #   الشرائية للمقاومة) — السلسلة تنحسب حتى لو بدأت بالجلسة اللي قبل
+                                 #   (مثال AMD 7 ديسمبر: الشموع الحمراء من ~451.6، والإغلاقات 450.9 / 449 = ما فيه كسر)
+                                 #   وما يُحسب الكسر بإغلاق 15 دقيقة فوق قمة شموع السحب الصغيرة
+                                 #   منطقة الدخول والاختبار تبقى على 15 دقيقة | False = الكسر على 15 دقيقة مثل قبل
+SWOB_CISD_MAX_BARS = 12          # أطول سلسلة شموع ساعة يرجع لها CISD
 
 
 def swob_targets(df, side, entry, before, pw_lv):
@@ -2868,8 +2876,12 @@ def swob_deadline(setup_start):
     return d + pd.Timedelta(hours=SWOB_RETEST_UNTIL_NY[0], minutes=SWOB_RETEST_UNTIL_NY[1])
 
 
-def swob_break(c1h, c15s, level, side, start, brk_fr="15 دقيقة"):
-    """السحب (أول شمعة ساعة: ذيل برا المستوى وإغلاق داخله) + كسر هيكل CISD على 15 دقيقة للشموع اللي سحبت."""
+def swob_break(c1h, c15s, level, side, start, brk_fr="15 دقيقة", c1h_ctx=None, hour_break=False):
+    """السحب (أول شمعة ساعة: ذيل برا المستوى وإغلاق داخله) + كسر هيكل CISD على 15 دقيقة للشموع اللي سحبت.
+    hour_break=True: الكسر بإغلاق شمعة ساعة ورا افتتاح أول شمعة بالسلسلة اللي سحبت (c1h_ctx = كل شموع الساعة،
+    عشان السلسلة تقدر تبدأ قبل بداية اليوم)."""
+    if hour_break:
+        return _swob_break_1h(c1h, c15s, level, side, start, c1h_ctx)
     c1h = c1h[c1h.index >= start]
     c15s = c15s[c15s.index >= start]
     hi_side = side == "high"
@@ -2929,6 +2941,77 @@ def swob_break(c1h, c15s, level, side, start, brk_fr="15 دقيقة"):
     return None
 
 
+def _swob_break_1h(c1h, c15s, level, side, start, c1h_ctx=None):
+    """(SWOB_BREAK_1H) السحب بشمعة ساعة، والكسر = أول إغلاق شمعة ساعة ورا افتتاح أول شمعة بالسلسلة المتراصة
+    اللي سحبت (حمراء للدعم / خضراء للمقاومة)، والسلسلة تنتهي عند شمعة السحب أو اللي قبلها.
+    لو ما فيه سلسلة: قمة (للدعم) / قاع (للمقاومة) شمعة السحب نفسها على الساعة.
+    إغلاق ساعة برا المستوى قبل الكسر = يلغي | فير فاليو قاب (15 دقيقة) لو SWOB_REQUIRE_FVG."""
+    c1h = c1h[c1h.index >= start]
+    c15s = c15s[c15s.index >= start]
+    hi_side = side == "high"
+    fn = check_pwh_1h if hi_side else check_pwl_1h
+    for si in range(len(c1h)):
+        s1 = fn(c1h.iloc[:si + 1], level, start, wick_only=not hi_side)
+        if s1:
+            break
+    else:
+        return None
+    o, h, l, cl = (c15s[k].astype(float).tolist() for k in OHLC)
+    idx = list(c15s.index)
+    inside = [k for k in range(len(idx)) if c1h.index[si] <= idx[k] < s1["end"]]
+    if not inside:
+        return None
+    if any((cl[k] > level) if hi_side else (cl[k] < level) for k in range(inside[0])):
+        return None                                      # قفل برا المستوى قبل السحب
+    e = max(inside, key=lambda k: h[k]) if hi_side else min(inside, key=lambda k: l[k])   # شمعة طرف السحب (15د)
+    fs = next(k for k in inside if ((h[k] > level) if hi_side else (l[k] < level)))      # أول شمعة سحبت
+    # السلسلة المتراصة: من كل شموع الساعة (حتى اللي قبل بداية اليوم) لين شمعة السحب
+    ctx = c1h_ctx if c1h_ctx is not None else c1h
+    ctx = ctx[ctx.index <= c1h.index[si]]
+    if ctx.empty or ctx.index[-1] != c1h.index[si]:
+        ctx = c1h.iloc[:si + 1]
+    ho, hc = ctx["Open"].astype(float).tolist(), ctx["Close"].astype(float).tolist()
+    toward = (lambda k: hc[k] > ho[k]) if hi_side else (lambda k: hc[k] < ho[k])   # شموع الصعود / النزول
+    sj = len(ctx) - 1
+    f = sj if toward(sj) else (sj - 1 if sj > 0 and toward(sj - 1) else None)
+    if f is not None:
+        end_f = f
+        while f > 0 and toward(f - 1) and end_f - f + 1 < SWOB_CISD_MAX_BARS:
+            f -= 1
+        ref, cisd_t = ho[f], ctx.index[f]
+        src = "افتتاح أول شمعة ساعة " + ("بالسلسلة الخضراء اللي صعدت للمقاومة" if hi_side
+                                          else "بالسلسلة الحمراء اللي نزلت للدعم")
+    else:
+        ref = float(s1["low"] if hi_side else s1["high"])
+        cisd_t = c1h.index[si]
+        src = "قاع شمعة السحب (ساعة)" if hi_side else "قمة شمعة السحب (ساعة)"
+    far = h[e] if hi_side else l[e]
+    for k1 in range(si + 1, len(c1h)):
+        hk = c1h.iloc[k1]
+        kc, kh, kl = float(hk["Close"]), float(hk["High"]), float(hk["Low"])
+        if (kc > level) if hi_side else (kc < level):
+            return None                                  # إغلاق ساعة برا المستوى قبل الكسر = يلغي
+        far = max(far, kh) if hi_side else min(far, kl)
+        if not ((kc < ref) if hi_side else (kc > ref)):
+            continue
+        in_h = [k for k in range(len(idx)) if c1h.index[k1] <= idx[k] < hk["end"]]
+        if not in_h:
+            continue
+        kk = in_h[-1]                                    # آخر شمعة 15 دقيقة بساعة الكسر
+        fvg = swob_fvg(c15s, fs, kk, side)
+        if SWOB_REQUIRE_FVG and not fvg:
+            continue                                     # كسر بدون قاب: ننتظر إغلاق ساعة ثاني معه قاب
+        how = (f"شمعة ساعة قفلت {'تحت' if hi_side else 'فوق'} {src} (CISD) "
+               f"({kc:.2f} {'<' if hi_side else '>'} {ref:.2f})")
+        r = dict(s1, sweep_start=idx[e], sweep15=idx[e], start=idx[kk], end=hk["end"],
+                 close=kc, open=float(hk["Open"]), confirm_close=kc, confirm_txt="✅ التأكيد: " + how,
+                 cisd_ref=ref, cisd_t=cisd_t, cisd_src=src, fvg=fvg, first_sweep15=idx[fs],
+                 leg0=kl if hi_side else kh, zone_fr="15 دقيقة")
+        r.update({"sweep_max": far, "swing_low": ref} if hi_side else {"sweep_min": far, "swing_high": ref})
+        return r
+    return None
+
+
 def swob_fvg(c, a, b, side):
     """أول فير فاليو قاب باتجاه الكسر بين الشمعة a والشمعة b (الشمعة الوسطى داخلها).
     هابط: قمة الشمعة الثالثة تحت قاع الأولى | صاعد: قاع الثالثة فوق قمة الأولى. يرجع (من، إلى، وقت الوسطى) أو None."""
@@ -2941,9 +3024,11 @@ def swob_fvg(c, a, b, side):
     return None
 
 
-def swob_find(c1h, c15s, c15_all, level, side, start, deadline, t, brk_fr="15 دقيقة"):
-    """السحب (ساعة) + كسر الهيكل (15 دقيقة) + منطقة الدخول، ثم أول اختبار لها أو لـ 50% فيبوناتشي قبل deadline."""
-    r = swob_break(c1h, c15s, level, side, start, brk_fr)
+def swob_find(c1h, c15s, c15_all, level, side, start, deadline, t, brk_fr="15 دقيقة",
+              c1h_ctx=None, hour_break=False):
+    """السحب (ساعة) + كسر الهيكل (15 دقيقة، أو ساعة لو hour_break) + منطقة الدخول،
+    ثم أول اختبار لها أو لـ 50% فيبوناتشي قبل deadline."""
+    r = swob_break(c1h, c15s, level, side, start, brk_fr, c1h_ctx, hour_break)
     if not r:
         return None
     if deadline is None:                                 # الأسبوعي: نهاية التحيز = إغلاق اليوم اللي بعد يوم الكسر
@@ -2956,6 +3041,8 @@ def swob_find(c1h, c15s, c15_all, level, side, start, deadline, t, brk_fr="15 د
     ext = r.get("sweep_max", r["high"]) if hi_side else r.get("sweep_min", r["low"])
     j = c15_all.index.get_loc(r["start"])
     leg = float(c15_all["Low"].iloc[j]) if hi_side else float(c15_all["High"].iloc[j])
+    if r.get("leg0") is not None:                        # كسر الساعة: أبعد نقطة بساعة الكسر كلها
+        leg = min(leg, r["leg0"]) if hi_side else max(leg, r["leg0"])
     after = c15_all[(c15_all.index > r["start"]) & (c15_all.index < deadline)]
     for ts, b in after.iterrows():
         hi, lo, cl = float(b["High"]), float(b["Low"]), float(b["Close"])
@@ -3010,7 +3097,9 @@ def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, we
     kind = "بوت" if put else "كول"
     entry = r["rt_close"]
     fr = r.get("brk_fr", "15 دقيقة")
+    zfr = r.get("zone_fr", fr)                           # فريم منطقة الدخول والاختبار
     tz = lambda x: pd.Timestamp(x).tz_convert(LOCAL_TZ)
+    cisd_src = r.get("cisd_src") or f"افتتاح شموع الساعة {'الخضراء اللي صعدت' if put else 'الحمراء اللي نزلت'}"
     per = "الأسبوع السابق" if weekly else "اليوم السابق"
     lvl_txt = (f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day})" if weekly else
                f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day:%m-%d})")
@@ -3021,11 +3110,11 @@ def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, we
          lvl_txt,
          f"1️⃣ السحب: ذيل {'طلع' if put else 'نزل'} لـ {r['ext']:.2f}  ({'+' if put else '-'}{r['depth']:.2f}%) — {tz(r['sweep_start']):%m-%d %H:%M}",
          f"2️⃣ كسر الهيكل: {r['confirm_txt'].replace('✅ التأكيد: ', '')} — {tz(r['end']):%m-%d %H:%M}",
-         f"🔀 CISD (افتتاح شموع الساعة {'الخضراء اللي صعدت' if put else 'الحمراء اللي نزلت'} — {tz(r['cisd_t']):%m-%d %H:%M}): {r['cisd_ref']:.2f}",
+         f"🔀 CISD ({cisd_src} — {tz(r['cisd_t']):%m-%d %H:%M}): {r['cisd_ref']:.2f}",
          *([f"🟪 فير فاليو قاب: {r['fvg'][0]:.2f} - {r['fvg'][1]:.2f} ({tz(r['fvg'][2]):%m-%d %H:%M})"] if r.get("fvg") else []),
-         f"3️⃣ منطقة الدخول ({r['ob_src']}، فريم {fr}): {r['ob_lo']:.2f} - {r['ob_hi']:.2f}",
+         f"3️⃣ منطقة الدخول ({r['ob_src']}، فريم {zfr}): {r['ob_lo']:.2f} - {r['ob_hi']:.2f}",
          f"📐 50% فيبوناتشي للـ CISD: {r['fib']:.2f}  (من {r['ext']:.2f} إلى {r['leg']:.2f})",
-         f"4️⃣ الاختبار: {_swob_hit(r)} — شمعة {fr} لمست {r['rt_touch']:.2f} وقفلت {entry:.2f} — {tz(r['rt_end']):%m-%d %H:%M}",
+         f"4️⃣ الاختبار: {_swob_hit(r)} — شمعة {zfr} لمست {r['rt_touch']:.2f} وقفلت {entry:.2f} — {tz(r['rt_end']):%m-%d %H:%M}",
          f"🛑 الوقف: {'قمة' if put else 'قاع'} السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
     risk = abs(entry - r["ext"])
     for i, (name, px) in enumerate(targets, 1):
@@ -3104,7 +3193,9 @@ def swob_check(t, df, now, sent):
             if key in sent:
                 continue
             lvl, lvl_day = pd_lv[side]
-            r = swob_find(c1h, c15s, c15_all, lvl, side, S, dl, t)
+            r = swob_find(c1h, c15s, c15_all, lvl, side, S, dl, t,
+                          brk_fr="ساعة" if SWOB_BREAK_1H else "15 دقيقة",
+                          c1h_ctx=c1h_all, hour_break=SWOB_BREAK_1H)
             if not r or (now - pd.Timestamp(r["rt_end"])).total_seconds() / 60 > SWOB_MAX_ALERT_DELAY_MIN:
                 continue
             if weekly_blocks(t, side, now, sent, r["ext"], pw_lv):
@@ -3131,6 +3222,75 @@ def swob_check(t, df, now, sent):
 
 def swob_self_test():
     """python short_bot.py --swobtest — يجرب (21) بدون نت."""
+    global with_gamma, send_telegram, swob_pick_option, SWOB_BREAK_1H
+    b1h_saved, SWOB_BREAK_1H = SWOB_BREAK_1H, False      # هالاختبارات للكسر على 15 دقيقة
+    try:
+        _swob_self_test_15m()
+    finally:
+        SWOB_BREAK_1H = b1h_saved
+    swob1h_self_test()
+
+
+def swob1h_self_test():
+    """python short_bot.py --swob1htest — كسر الهيكل بإغلاق ساعة فوق افتتاح السلسلة البيعية (مثل AMD 7 ديسمبر)."""
+    global with_gamma, send_telegram, swob_pick_option, SWOB_BREAK_1H
+    ny = ZoneInfo(NY)
+    T = lambda x: pd.Timestamp(x, tz=ny)
+    m15 = pd.date_range("2026-12-02 04:00", "2026-12-04 19:45", freq="15min", tz=ny)
+    m15 = m15[(m15.hour >= 4) & (m15.hour < 20)]
+    df = pd.DataFrame({"Open": 455.0, "High": 455.3, "Low": 454.7, "Close": 455.0}, index=m15)
+    df.loc[T("2026-12-02 10:00"), "Low"] = 430.0                     # قاع الأربعاء بعيد
+    df.loc[T("2026-12-03 11:00"), "Low"] = 441.0                     # الدعم: قاع الخميس
+    bars = {}
+    for h0, (o, c) in {"16": (451.6, 449.5), "17": (449.5, 447.5), "18": (447.5, 444.6),
+                       "19": (444.6, 443.0)}.items():                 # السلسلة الحمراء المتراصة (أفتر الخميس)
+        step = (c - o) / 4
+        for i in range(4):
+            a, b = o + step * i, o + step * (i + 1)
+            bars[f"2026-12-03 {h0}:{15 * i:02d}"] = (a, a + 0.1, b - 0.1 if i < 3 else 442.8, b)
+    bars.update({                                                     # الجمعة: ساعة السحب 4:00 (خضراء)
+        "2026-12-04 04:00": (447.0, 447.02, 441.5, 442.0), "2026-12-04 04:15": (442.0, 442.5, 439.0, 441.8),
+        "2026-12-04 04:30": (441.8, 446.0, 441.7, 445.9), "2026-12-04 04:45": (445.9, 451.0, 445.8, 450.9),
+        "2026-12-04 05:00": (450.9, 452.5, 450.0, 451.0), "2026-12-04 05:15": (451.0, 451.2, 449.5, 450.0),
+        "2026-12-04 05:30": (450.0, 450.3, 449.0, 449.2), "2026-12-04 05:45": (449.2, 449.5, 448.8, 449.0),
+        "2026-12-04 06:00": (449.0, 449.1, 446.0, 446.2), "2026-12-04 06:15": (446.2, 446.4, 444.5, 444.7),
+        "2026-12-04 06:30": (444.7, 445.0, 443.4, 443.5), "2026-12-04 06:45": (443.5, 443.8, 443.3, 443.6),
+        # 7:00 ساعة الكسر: تقفل 452.5 فوق 451.6 ومعها فير فاليو قاب
+        "2026-12-04 07:00": (443.6, 445.0, 443.5, 444.8), "2026-12-04 07:15": (444.8, 449.5, 444.7, 449.4),
+        "2026-12-04 07:30": (449.4, 452.6, 449.3, 452.4), "2026-12-04 07:45": (452.4, 452.8, 452.0, 452.5),
+        "2026-12-04 08:00": (452.5, 452.6, 445.5, 447.0)})            # الاختبار (50% ≈ 445.90)
+    for ts, v in bars.items():
+        df.loc[T(ts), OHLC] = v
+    got = []
+    saved = (with_gamma, send_telegram, swob_pick_option, SWOB_BREAK_1H)
+    with_gamma = lambda m, t, s: m
+    send_telegram = lambda m, **k: got.append(m)
+    swob_pick_option = lambda *a: None
+    trend_saved = dict(_TREND)
+    _TREND.update(at=time.time() + 10 ** 6, side=None)
+    run = lambda until, now_: swob_check("AMD", df[df.index < T(until)], T(now_), set())
+    try:
+        SWOB_BREAK_1H = False
+        assert run("2026-12-04 06:15", "2026-12-04 06:17") == 1, "الطريقة القديمة كانت تنبه هنا"
+        print("✅ (قبل) كسر 15 دقيقة فوق قمة شموع السحب الصغيرة + رجوع = تنبيه مبكر (اللي صار بـ AMD)")
+        SWOB_BREAK_1H = True
+        for until in ("2026-12-04 05:00", "2026-12-04 06:00", "2026-12-04 07:00"):
+            assert run(until, T(until).strftime("%Y-%m-%d %H:02")) == 0, until
+        print("✅ (بعد) إغلاقات الساعة 450.90 / 451.00 / 443.60 تحت افتتاح السلسلة 451.60 = ما فيه تنبيه")
+        assert run("2026-12-04 08:00", "2026-12-04 08:02") == 0
+        print("✅ ساعة 7:00 قفلت 452.50 فوق 451.60 (كسر) بس ما رجع يختبر = ما فيه تنبيه")
+        assert run("2026-12-04 08:15", "2026-12-04 08:17") == 1, "ما نبه بعد الكسر والاختبار"
+        m = got[-1]
+        assert "شمعة ساعة قفلت فوق افتتاح أول شمعة ساعة بالسلسلة الحمراء" in m and "451.60" in m, m
+        assert "كسر هيكل ساعة" in m and "فريم 15 دقيقة" in m, m
+        print("✅ كسر ساعة فوق 451.60 + اختبار = تنبيه\n" + m)
+        print("SWOB 1H TEST OK")
+    finally:
+        with_gamma, send_telegram, swob_pick_option, SWOB_BREAK_1H = saved
+        _TREND.update(trend_saved)
+
+
+def _swob_self_test_15m():
     global with_gamma, send_telegram, swob_pick_option
     ny = ZoneInfo(NY)
     T = lambda x: pd.Timestamp(x, tz=ny)
@@ -6622,6 +6782,9 @@ def main():
         return
     if "--swobtest" in sys.argv:
         swob_self_test()
+        return
+    if "--swob1htest" in sys.argv:
+        swob1h_self_test()
         return
     if "--sw15test" in sys.argv:
         sw15_self_test()

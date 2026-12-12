@@ -591,7 +591,7 @@ ALGO_ICE_REALERT_MIN = 5                  # ما يعيد التنبيه لنف�
 ENABLE_FLOW = True               # True = شغال | False = مطفي
 # الأسهم: القائمة القديمة (9 أسهم) عشان البث ما يتعدى حد العقود في ألباكا، أو متغير FLOW_SYMBOLS في Railway
 FLOW_SYMBOLS = ([s.strip().upper() for s in os.environ.get("FLOW_SYMBOLS", "").split(",") if s.strip()]
-                or ["META", "AMD", "AMZN", "GOOGL", "MSFT", "TSLA", "NVDA", "MU", "SNDK", "WDC"])
+                or ["META", "AMD", "AMZN", "GOOGL", "MSFT", "TSLA", "NVDA", "MU", "SNDK", "WDC", "AVGO", "CRWD", "ANT"])
 FLOW_MIN_PREMIUM = float(os.environ.get("FLOW_MIN_PREMIUM", "1000000"))  # أقل بريميوم للتنبيه ($) — كان 500 ألف
 # ---- فلتر التنبيهات (2 ديسمبر 2026): قليلة ومفيدة ----
 FLOW_AGGRESSIVE_ONLY = True      # بس الصفقات المستعجلة (عند/قرب الأسك أو البيد) — يشيل اللي بالنص أو بدون سعر
@@ -5786,7 +5786,7 @@ def algo_self_test():
 #   كل أسماء هالقسم تبدأ بـ GS_ / gs_ عشان ما تتعارض مع قاما سحب السيولة فوق
 ENABLE_GAMMA_SCAN = True
 GAMMA_SCAN_SYMBOLS = ([s.strip().upper() for s in os.environ.get("GAMMA_SYMBOLS", "").split(",") if s.strip()]
-                      or ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU", "SNDK", "LITE", "STX", "AVGO", "LLY", "CRM", "QQQ", "SPY"])
+                      or ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU", "SNDK", "LITE", "STX", "AVGO", "LLY", "CRM", "CRWD", "ANT", "QQQ", "SPY"])
 GS_SEND_ON_START = True          # يرسل التقرير أول ما يشتغل البوت (لو ما انرسل اليوم)
 GS_START_ID = "1"                # غيّر الرقم عشان يعيد تقرير التشغيل بعد الرفع حتى لو انرسل اليوم
 GS_DAILY_AT_LOCAL = (13, 0)      # التقرير اليومي من 1:00 الظهر توقيت الرياض
